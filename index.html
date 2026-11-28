@@ -25,6 +25,7 @@
         <button class="nav-item" data-page="upload"><span class="nav-icon">＋</span>Upload music</button>
         <button class="nav-item" data-page="artist-profile"><span class="nav-icon">♙</span>Artist profile</button>
         <button class="nav-item" data-page="analytics"><span class="nav-icon">▥</span>Analytics</button>
+        <button class="nav-item" data-page="boost"><span class="nav-icon">↗</span>Boost music</button>
         
       </nav>
       <div class="sidebar-bottom">
@@ -129,6 +130,26 @@
         </div><aside class="upload-side"><div class="panel checklist"><h3>Profile checklist</h3><ul><li><i>✓</i> Professional artist name</li><li><i>✓</i> Clear artist biography</li><li><i>✓</i> Profile photo you own</li><li><i>✓</i> Official artist links</li></ul></div><div class="side-tip"><b>Your identity, your music</b><p>Keep your artist details consistent across your releases and official music profiles.</p></div></aside></div>
       </section>
       <section class="page" id="page-analytics"><div class="page-heading"><div><div class="eyebrow">PERFORMANCE</div><h1>Song analytics</h1><p class="subheading">Streams are counted after at least 30 seconds of actual playback. Listener counts are unique devices until listener accounts are introduced.</p></div><button class="outline-button" id="refresh-analytics">Refresh stats</button></div><div id="analytics-content"><div class="panel analytics-empty"><h2>Loading your song performance…</h2><p>Fetching verified playback activity for your releases.</p></div></div></section>
+      <section class="page" id="page-boost">
+        <div class="page-heading"><div><div class="eyebrow">GROW YOUR AUDIENCE</div><h1>Boost your music</h1><p class="subheading">Request a paid promotion for one of your live releases. The AfroVibez Management team will review your audience and campaign preferences, then send you a quote.</p></div></div>
+        <div class="upload-layout"><div class="upload-main">
+          <section class="panel form-panel">
+            <div class="form-section-title"><span>01</span><div><h2>Start a boost request</h2><p>Choose a live song and tell us who you want to reach.</p></div></div>
+            <form id="boost-request-form">
+              <div class="form-grid">
+                <label class="field full"><span>Song to promote <b>*</b></span><select id="boost-track" required><option value="">Choose one of your live songs</option></select></label>
+                <label class="field"><span>Target country <b>*</b></span><input id="boost-country" required maxlength="80" placeholder="e.g. Nigeria"></label>
+                <label class="field"><span>Music audience <small class="optional-tag">Optional</small></span><input id="boost-genre" maxlength="80" placeholder="e.g. Afrobeats"></label>
+                <label class="field"><span>Campaign duration <b>*</b></span><select id="boost-duration" required><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></label>
+                <label class="field full"><span>Campaign goals <small class="optional-tag">Optional</small></span><textarea id="boost-goals" rows="3" maxlength="1000" placeholder="Tell us the audience you want to reach or any campaign details."></textarea></label>
+              </div>
+              <p class="field-help">This submits a request for a quote; it does not charge you or start promotion. Management sets the price and confirms campaign availability. Payment and campaign delivery are only enabled once the payment and ad-placement systems are connected.</p>
+              <div class="form-actions"><button class="primary-button" id="submit-boost-request" type="submit">Request a boost quote →</button></div>
+            </form>
+          </section>
+          <section class="panel form-panel"><div class="form-section-title"><span>02</span><div><h2>Your boost requests</h2><p>Track quotes and decisions from AfroVibez Management.</p></div></div><div id="boost-request-list"><p class="dashboard-empty">Sign in to view your boost requests.</p></div></section>
+        </div></div>
+      </section>
       <footer class="footer"><span>© 2026 AfroVibe Studio</span><span>Built for the sound of Africa <b>✦</b></span><span class="creator-credit">Created by The Bloodline💯</span></footer>
     </main>
   </div>
