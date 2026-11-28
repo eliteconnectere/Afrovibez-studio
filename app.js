@@ -35,8 +35,10 @@ const ARTIST_DEVICE_MEMORY_KEY="afrovibez.studio.artist-memory.v1";
 function readArtistDeviceMemory(){try{return JSON.parse(localStorage.getItem(ARTIST_DEVICE_MEMORY_KEY+"."+(currentUser?.id||"guest"))||"{}")}catch{return {}}}
 function saveArtistDeviceMemory(){if(!currentUser)return;const memory={language:$("#language")?.value.trim()||"",genre:$("#genre")?.value||"",producers:$("#producers")?.value.trim()||"",songwriters:$("#songwriters")?.value.trim()||"",composers:$("#composers")?.value.trim()||"",label:$("#label-name")?.value.trim()||""};try{localStorage.setItem(ARTIST_DEVICE_MEMORY_KEY+"."+currentUser.id,JSON.stringify(memory))}catch{toast("This phone could not save your artist defaults. Check available device storage.")}}
 function applyArtistDeviceMemory(){if(!currentUser||editingReleaseId)return;const m=readArtistDeviceMemory();["language","producers","songwriters","composers","label-name"].forEach(id=>{const el=$("#"+id),key=id==="label-name"?"label":id;if(el&&!el.value&&m[key])el.value=m[key]});if($("#genre")&&!$("#genre").value&&m.genre&&Array.from($("#genre").options).some(o=>o.value===m.genre))$("#genre").value=m.genre}
-["language","genre","producers","songwriters","composers","label-name"].forEach(id=>$("#"+id)?.addEventListener("change",saveArtistDeviceMemory));
-\nfunction showPage(name){const page=document.getElementById("page-"+name);if(!page)return;if(name==="upload"&&!editingReleaseId)applyArtistDeviceMemory();$$(".page").forEach(p=>p.classList.remove("active-page"));page.classList.add("active-page");$$(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.page===name));$("#crumb-current").textContent=({overview:"Overview",releases:"My releases",upload:"Upload music","artist-profile":"Artist profile",analytics:"Analytics",boost:"Boost music"})[name];$("#sidebar").classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="overview")loadOverview();if(name==="releases")loadReleases();if(name==="analytics")loadAnalytics();if(name==="boost"){populateBoostTracks();loadBoostRequests();}}
+["language","genre","producers","songwriters","composers","label-name"].forEach(id=>{const el=$("#"+id);el?.addEventListener("change",saveArtistDeviceMemory);el?.addEventListener("input",saveArtistDeviceMemory)});
+$("#clear-artist-device-memory")?.addEventListener("click",()=>{if(!currentUser)return;if(!window.confirm("Clear saved artist defaults from this phone? This will not affect your Supabase artist profile or existing releases."))return;localStorage.removeItem(ARTIST_DEVICE_MEMORY_KEY+"."+currentUser.id);toast("Saved artist defaults cleared from this phone.")});
+
+function showPage(name){const page=document.getElementById("page-"+name);if(!page)return;if(name==="upload"&&!editingReleaseId)applyArtistDeviceMemory();$$(".page").forEach(p=>p.classList.remove("active-page"));page.classList.add("active-page");$$(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.page===name));$("#crumb-current").textContent=({overview:"Overview",releases:"My releases",upload:"Upload music","artist-profile":"Artist profile",analytics:"Analytics",boost:"Boost music"})[name];$("#sidebar").classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="overview")loadOverview();if(name==="releases")loadReleases();if(name==="analytics")loadAnalytics();if(name==="boost"){populateBoostTracks();loadBoostRequests();}}
 $$("[data-page]").forEach(b=>b.addEventListener("click",()=>showPage(b.dataset.page)));
 $("#mobile-menu").addEventListener("click",()=>$("#sidebar").classList.toggle("open"));
 function localToday(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
@@ -186,7 +188,7 @@ $("#boost-request-form")?.addEventListener("submit",async event=>{
  if(!track||track.status!=="approved"){toast("Choose one of your approved live songs.");return;}
  const country=$("#boost-country").value.trim(),genre=$("#boost-genre").value.trim(),duration=Number($("#boost-duration").value),goals=$("#boost-goals").value.trim();
  if(!country||![7,14,30,90,180].includes(duration)){toast("Complete the required campaign details.");return;}
- const requestNote=["Campaign type: Song Boost","Target country: "+country,"Audience genre: "+(genre||track.genre||"Open to recommendation"),"Requested duration: "+duration+" days","Campaign goals: "+(goals||"Not specified")].join("\n");
+ const requestNote=["Campaign type: Song Boost","Target country: "+country,"Audience genre: "+(genre||track.genre||"Open to recommendation"),"Requested duration: "+({7:"7 days",14:"14 days",30:"30 days",90:"3 months",180:"6 months"}[duration]||duration+" days"),"Campaign goals: "+(goals||"Not specified")].join("\n");
  const button=$("#submit-boost-request"),label=button.textContent;button.disabled=true;button.textContent="Submitting request…";
  const {error}=await supabase.from("studio_promotion_requests").insert({artist_id:currentArtist.id,track_id:track.id,request_note:requestNote,currency:"NGN"});
  button.disabled=false;button.textContent=label;
@@ -280,6 +282,8 @@ async function deleteDraftTrack(trackId,button){
 }
 
 $("#modal-backdrop").addEventListener("click",event=>{
+ const liveButton=event.target.closest("[data-remove-live-track]");
+ if(liveButton){void removeLiveTrack(liveButton.dataset.removeLiveTrack,liveButton);return;}
  const releaseButton=event.target.closest("[data-delete-draft-release]");
  if(releaseButton){void deleteDraftRelease(releaseButton.dataset.deleteDraftRelease,releaseButton);return;}
  const trackButton=event.target.closest("[data-delete-draft-track]");
