@@ -162,3 +162,35 @@ textarea{resize:vertical;overflow-wrap:anywhere}
 .draft-delete-button{border-color:#b42335!important;color:#e3293f!important;background:#fff!important}
 .draft-delete-button:hover{background:#fff0f1!important;border-color:#d92736!important;color:#a51f2c!important}
 .draft-delete-button:disabled{opacity:.55;cursor:wait}
+
+
+/* AfroVibez Studio identity: strictly white, blue and red. */
+:root{--bg:#ffffff;--panel:#ffffff;--panel2:#f5f8fc;--line:#dbe4ef;--muted:#64748b;--text:#10233f;--purple:#1769d2;--purple2:#0d55b5;--gold:#d92736;--green:#1769d2;--amber:#d92736;--pink:#d92736}
+body{background:#fff;color:#10233f}
+.sidebar{background:#fff;border-right-color:#dbe4ef}
+.brand-mark{background:linear-gradient(145deg,#1769d2,#d92736)}
+.brand-copy span,.eyebrow,.optional-tag{color:#d92736}
+.nav-item{color:#52647b}
+.nav-item:hover,.nav-item.active{background:#eef5ff;color:#1259b2;box-shadow:inset 3px 0 #d92736}
+.nav-icon{color:#1769d2}
+.panel,.form-panel,.card,.dashboard-stat,.dashboard-tip,.help-card{background:#fff;border-color:#dbe4ef;color:#10233f}
+button.primary-button,.browse-button,.browse-button:not(.subtle){background:#1769d2;border-color:#1769d2;color:#fff}
+button.primary-button:hover,.browse-button:hover{background:#0d55b5}
+.outline-button,.mini-button,.text-action{border-color:#b9cbe0;color:#1259b2;background:#fff}
+.outline-button:hover,.mini-button:hover{background:#eef5ff;border-color:#1769d2}
+input,select,textarea{background:#fff;color:#10233f;border-color:#cbd8e7}
+input:focus,select:focus,textarea:focus{outline:2px solid #1769d2;border-color:#1769d2}
+.required-note,.download-choice-panel{background:#eef5ff;border-color:#b9d5ff;color:#173f86}
+.status.rejected,.draft-delete-button{color:#d92736!important;border-color:#d92736!important}
+.status.live,.status.review{color:#1259b2}
+.toast{background:#10233f;border-color:#1769d2;color:#fff}
+.release-format-picker{margin:22px 0 28px;padding:18px;border:1px solid #b9d5ff;border-radius:12px;background:#f4f8ff}
+.release-format-picker .field{display:grid;gap:8px;margin:0}
+.release-format-picker .field>span{font-weight:700;color:#10233f;font-size:14px}
+.release-format-picker select{font-size:16px;padding:13px;border:1px solid #9bbce8;border-radius:9px;background:#fff;color:#10233f}
+.release-format-picker small{display:block;margin-top:9px;color:#52647b;line-height:1.5}
+@media(max-width:760px){.release-format-picker{margin:18px 0 24px;padding:14px}.release-format-picker select{min-height:48px}}
+/* Pull-to-refresh affordance */
+.studio-pull-refresh{position:fixed;z-index:60;top:8px;left:50%;transform:translate(-50%,-150%);padding:9px 15px;border:1px solid #b9d5ff;border-radius:999px;background:#fff;color:#1259b2;box-shadow:0 5px 20px #10233f18;font-size:12px;font-weight:700;transition:transform .18s ease;pointer-events:none}
+.studio-pull-refresh.visible{transform:translate(-50%,0)}
+.studio-pull-refresh.refreshing{color:#d92736;border-color:#f0b6bc}

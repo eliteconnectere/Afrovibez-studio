@@ -613,3 +613,42 @@ async function boot(){
  try{await loadAccount()}catch(e){toast(e.message||"Could not load your Studio account.")}
 }
 renderAll();$("#refresh-analytics")?.addEventListener("click",()=>loadAnalytics());boot().catch(e=>toast(e.message||"Studio could not start. Please refresh the page."));
+
+/* Mobile pull-to-refresh: refresh the active Studio view without losing the current page. */
+(()=>{
+ let startY=0,lastY=0,armed=false,busy=false;
+ const indicator=document.createElement("div");
+ indicator.className="studio-pull-refresh";
+ indicator.textContent="↓ Pull to refresh";
+ indicator.setAttribute("role","status");
+ document.body.appendChild(indicator);
+ const excluded="input,textarea,select,button,a,[contenteditable=true]";
+ document.addEventListener("touchstart",event=>{
+  if(busy||event.touches.length!==1||window.scrollY>4||event.target.closest(excluded))return;
+  startY=event.touches[0].clientY;lastY=startY;armed=true;
+ },{passive:true});
+ document.addEventListener("touchmove",event=>{
+  if(!armed||busy||event.touches.length!==1)return;
+  lastY=event.touches[0].clientY;
+  const distance=Math.max(0,Math.min(90,lastY-startY));
+  if(distance>8){indicator.classList.add("visible");indicator.textContent=distance>=72?"Release to refresh":"↓ Pull to refresh";}
+ },{passive:true});
+ document.addEventListener("touchend",async()=>{
+  if(!armed)return;
+  const shouldRefresh=lastY-startY>=72;
+  armed=false;startY=0;lastY=0;
+  if(!shouldRefresh||busy){indicator.classList.remove("visible");return;}
+  busy=true;indicator.classList.add("visible","refreshing");indicator.textContent="Refreshing…";
+  try{
+   const active=document.querySelector(".page.active-page")?.id||"page-overview";
+   if(active==="page-overview")await loadOverview();
+   else if(active==="page-releases")await loadReleases();
+   else if(active==="page-analytics")await loadAnalytics();
+   else if(active==="page-boost"){populateBoostTracks();await loadBoostRequests();}
+   else if(active==="page-upload"){if(!editingReleaseId)applyArtistDeviceMemory();}
+   else if(active==="page-artist-profile")await loadArtistProfile?.();
+   indicator.textContent="Updated";
+  }catch(error){indicator.textContent="Refresh failed";}
+  finally{setTimeout(()=>{indicator.classList.remove("visible","refreshing");busy=false;},850);}
+ },{passive:true});
+})();
