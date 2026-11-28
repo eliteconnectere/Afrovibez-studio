@@ -123,13 +123,13 @@ $("#all-releases-table").addEventListener("click",e=>{
   const ordered=(rel.tracks||[]).slice().sort((a,b)=>(a.track_number||0)-(b.track_number||0));
   const lines=["Format: "+rel.release_type,"Status: "+releaseStatusLabel(rel),"Track count: "+ordered.length,"Genre: "+(rel.genre||"Not supplied"),"Language: "+(rel.language||"Not supplied"),"Release date: "+(rel.release_date||"Not supplied"),"Label: "+(rel.label_name||"Not supplied"),"UPC/EAN: "+(rel.upc||"Not supplied"),"Tracklist:",...ordered.map((t,i)=>(i+1)+". "+(t.title||"Untitled track"))];
   if(rel.review_note)lines.push("Management note: "+rel.review_note);
-  openModal(rel.title||"Release details",lines.join("\\n"));return;
+  openModal(rel.title||"Release details",lines.join("\\n"));if(rel.status==="draft")addDraftDeleteAction("release",rel.id);return;
  }
  const button=e.target.closest("[data-detail]");if(!button)return;
  const r=releases.find(item=>item.id===button.dataset.detail);if(!r)return;
  const lines=["Status: "+releaseStatusLabel(r),"Genre: "+(r.genre||"Not supplied"),"Release type: "+(r.release_type||"Not supplied"),"Language: "+(r.language||"Not supplied"),"Release date: "+(r.release_date||"Not supplied"),"Featured artists: "+(r.featured_artists||"Not supplied"),"Producers: "+(r.producers||"Not supplied"),"Songwriters: "+(r.songwriters||"Not supplied"),"Composers: "+(r.composers||"Not supplied"),"Record label: "+(r.label_name||"Not supplied"),"ISRC: "+(r.isrc||"Not supplied"),"UPC/EAN: "+(r.upc||"Not supplied"),"Added: "+new Date(r.created_at).toLocaleString()];
  if(r.review_note)lines.push("Review note: "+r.review_note);
- openModal(r.title||"Release details",lines.join("\\n"));
+ openModal(r.title||"Release details",lines.join("\\n"));if(r.status==="draft")addDraftDeleteAction("track",r.id);
 });
 
 $('#all-releases-table').addEventListener('click',async e=>{const del=e.target.closest('[data-delete]');if(!del)return;const row=releases.find(x=>x.id===del.dataset.delete);if(!row)return;const confirmed=window.confirm('PERMANENTLY DELETE THIS SONG?\\n\\nThis cannot be undone. The release and its uploaded audio/artwork will be removed from your artist account and AfroVibez. You will not be able to restore or download it from Studio. To release it again, you must upload it again as a new release.\\n\\nContinue?');if(!confirmed)return;del.disabled=true;const {data,error}=await supabase.rpc('artist_delete_studio_track',{p_track_id:row.id});if(error){del.disabled=false;toast(error.message);return;}if(!data){del.disabled=false;toast('This song could not be deleted.');return;}const cleanup=[];if(row.audio_path)cleanup.push(supabase.storage.from('studio-audio').remove([row.audio_path]));if(row.artwork_path)cleanup.push(supabase.storage.from('studio-artwork').remove([row.artwork_path]));const cleanupResults=await Promise.all(cleanup);const cleanupFailed=cleanupResults.some(result=>result.error);await loadReleases();toast(cleanupFailed?'Song deleted from your account. Some stored media cleanup needs support attention.':'Song permanently deleted. To release it again, upload it again as a new release.');});
@@ -206,7 +206,76 @@ async function loadAnalytics(){
  renderAll();
 }
 
-function openModal(title,copy){$("#modal-title").textContent=title;$("#modal-copy").textContent=copy;$("#modal-backdrop").classList.add("show")}
+function openModal(title,copy){
+ $("#modal-title").textContent=title;$("#modal-copy").textContent=copy;
+ $("#modal-backdrop").querySelectorAll("[data-delete-draft-release],[data-delete-draft-track]").forEach(button=>button.remove());
+ $("#modal-ok").textContent="Got it";
+ $("#modal-backdrop").classList.add("show");
+}
+function addDraftDeleteAction(kind,id){
+ const button=document.createElement("button");
+ button.type="button";button.className="outline-button draft-delete-button";
+ button.dataset[kind==="release"?"deleteDraftRelease":"deleteDraftTrack"]=id;
+ button.textContent="Delete draft";
+ $("#modal-ok").before(button);
+}
+async function deleteDraftRelease(releaseId,button){
+ const release=groupedReleases.find(item=>item.id===releaseId);
+ if(!release||release.status!=="draft"||!currentArtist||!currentUser)return;
+ const confirmed=window.confirm('DELETE THIS DRAFT?\\n\\nThis will delete the entire '+(release.release_type||"release")+' draft, including every song and its uploaded audio and artwork. This cannot be undone. Submitted or approved releases cannot be deleted here.\\n\\nContinue?');
+ if(!confirmed)return;
+ button.disabled=true;button.textContent="Deleting…";
+ try{
+  const {data:tracks,error:tracksError}=await supabase.from("studio_tracks").select("audio_path,artwork_path").eq("release_id",releaseId).eq("artist_id",currentArtist.id);
+  if(tracksError)throw tracksError;
+  const {data,error}=await supabase.rpc("artist_delete_studio_release",{p_release_id:releaseId});
+  if(error)throw error;
+  if(!data)throw new Error("This draft could not be deleted. Only drafts owned by your account can be deleted.");
+  const audioPaths=[...new Set((tracks||[]).map(track=>track.audio_path).filter(Boolean))];
+  const artworkPaths=[...new Set([release.artwork_path,...(tracks||[]).map(track=>track.artwork_path)].filter(Boolean))];
+  const cleanup=[];
+  if(audioPaths.length)cleanup.push(supabase.storage.from("studio-audio").remove(audioPaths));
+  if(artworkPaths.length)cleanup.push(supabase.storage.from("studio-artwork").remove(artworkPaths));
+  const results=await Promise.all(cleanup);
+  const cleanupFailed=results.some(result=>result.error);
+  $("#modal-backdrop").classList.remove("show");
+  await loadReleases();
+  toast(cleanupFailed?"Draft deleted. Some unused media files need cleanup support.":"Draft and its uploaded media deleted.");
+ }catch(error){
+  button.disabled=false;button.textContent="Delete draft";
+  toast(error.message||"Could not delete this draft.");
+ }
+}
+async function deleteDraftTrack(trackId,button){
+ const track=releases.find(item=>item.id===trackId);
+ if(!track||track.status!=="draft"||!currentArtist)return;
+ const confirmed=window.confirm('DELETE THIS DRAFT SONG?\\n\\nThis permanently removes the draft song and its uploaded audio and artwork from your Studio account. This cannot be undone.\\n\\nContinue?');
+ if(!confirmed)return;
+ button.disabled=true;button.textContent="Deleting…";
+ try{
+  const {data,error}=await supabase.rpc("artist_delete_studio_track",{p_track_id:trackId});
+  if(error)throw error;
+  if(!data)throw new Error("This draft song could not be deleted.");
+  const cleanup=[];
+  if(track.audio_path)cleanup.push(supabase.storage.from("studio-audio").remove([track.audio_path]));
+  if(track.artwork_path)cleanup.push(supabase.storage.from("studio-artwork").remove([track.artwork_path]));
+  const results=await Promise.all(cleanup);
+  const cleanupFailed=results.some(result=>result.error);
+  $("#modal-backdrop").classList.remove("show");
+  await loadReleases();
+  toast(cleanupFailed?"Draft song deleted. Some unused media files need cleanup support.":"Draft song and its uploaded media deleted.");
+ }catch(error){
+  button.disabled=false;button.textContent="Delete draft";
+  toast(error.message||"Could not delete this draft song.");
+ }
+}
+
+$("#modal-backdrop").addEventListener("click",event=>{
+ const releaseButton=event.target.closest("[data-delete-draft-release]");
+ if(releaseButton){void deleteDraftRelease(releaseButton.dataset.deleteDraftRelease,releaseButton);return;}
+ const trackButton=event.target.closest("[data-delete-draft-track]");
+ if(trackButton){void deleteDraftTrack(trackButton.dataset.deleteDraftTrack,trackButton);}
+});
 $("#modal-close").addEventListener("click",()=>$("#modal-backdrop").classList.remove("show"));$("#modal-ok").addEventListener("click",()=>$("#modal-backdrop").classList.remove("show"));$("#modal-backdrop").addEventListener("click",e=>{if(e.target.id==="modal-backdrop")e.currentTarget.classList.remove("show")});
 let notificationChannel=null;
 let notificationPollTimer=null;
