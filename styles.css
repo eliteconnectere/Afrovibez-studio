@@ -83,3 +83,20 @@ body{background:var(--bg);color:var(--text)}
 .download-choice-control input:checked+.download-choice-switch:after{transform:translateX(18px)}
 .download-choice-control input:focus-visible+.download-choice-switch{outline:3px solid #93c5fd;outline-offset:3px}
 .download-choice-help{padding-left:53px}
+
+/* Keep the artist workspace inside the device viewport */
+html,body{width:100%;max-width:100%;overflow-x:hidden}
+.app-shell,.main-area,.page,.page-content,.panel,.card,.content-grid,.upload-layout,.form-panel{min-width:0;max-width:100%}
+img,video,audio,iframe,canvas{max-width:100%}
+input,select,textarea{min-width:0;max-width:100%}
+input:not([type=checkbox]):not([type=radio]),select,textarea{width:100%}
+textarea{resize:vertical;overflow-wrap:anywhere}
+@media(max-width:760px){
+ .main-area{width:100%;max-width:100%;min-width:0;overflow-x:clip;padding-left:14px;padding-right:14px}
+ .topbar,.page,.page-header,.form-panel,.upload-layout,.field-group,.form-grid{min-width:0;max-width:100%}
+ .upload-layout{grid-template-columns:minmax(0,1fr)!important}
+ .form-panel{padding:16px!important}
+ .multi-track-row{min-width:0;max-width:100%;flex-wrap:wrap}
+ .multi-track-row input{min-width:0;max-width:100%}
+ .table-wrap,.table-container,.table-scroll{max-width:100%;overflow-x:auto}
+}
