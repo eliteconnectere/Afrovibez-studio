@@ -28,6 +28,12 @@ create table if not exists public.studio_releases (
 );
 
 alter table public.studio_tracks
+  drop constraint if exists studio_tracks_release_type_check;
+alter table public.studio_tracks
+  add constraint studio_tracks_release_type_check
+  check (release_type in ('Single','EP','Album','Mixtape','Compilation'));
+
+alter table public.studio_tracks
   add column if not exists release_id uuid references public.studio_releases(id) on delete cascade,
   add column if not exists track_number integer,
   add column if not exists duration_seconds integer;
@@ -71,6 +77,9 @@ from studio_legacy_release_map m
 where t.id = m.track_id;
 
 alter table public.studio_releases enable row level security;
+grant select, insert, update on public.studio_releases to authenticated;
+revoke all on public.studio_releases from anon;
+grant select (id, artist_id, title, release_type, genre, language, artwork_path, release_date, status, approved_at) on public.studio_releases to anon;
 
 drop policy if exists "artists and admins read permitted grouped releases" on public.studio_releases;
 create policy "artists and admins read permitted grouped releases"
