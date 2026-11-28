@@ -242,17 +242,6 @@ async function loadCities(country,selectedCity=""){
 $("#profile-country").addEventListener("change",()=>{void loadCities($("#profile-country").value);});
 $("#profile-city").addEventListener("click",()=>{const country=$("#profile-city").dataset.retryCountry;if(country)void loadCities(country);});
 $("#profile-city").addEventListener("change",()=>{$("#profile-city-other").hidden=$("#profile-city").value!=="__other__";if($("#profile-city").value!=="__other__")$("#profile-city-other").value="";});
-$("#invite-artist").addEventListener("click",()=>{
- if(!currentUser){showAuthDialog();toast("Sign in before preparing an artist invitation.");return;}
- const email=window.prompt("Enter the artist's email address:");
- if(!email)return;
- const address=email.trim();
- if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(address)){toast("Enter a valid email address.");return;}
- const subject=encodeURIComponent("You're invited to AfroVibe Studio");
- const body=encodeURIComponent("Hello,\\n\\nI'd like to invite you to join AfroVibe Studio to create your artist profile and manage your music releases.\\n\\nOpen AfroVibe Studio: https://afrovibez-studio.vercel.app\\n\\nBest regards");
- window.location.href="mailto:"+encodeURIComponent(address)+"?subject="+subject+"&body="+body;
- toast("Invitation email prepared. Send it from your email app to complete the invitation.");
-});
 function setFile(input,title,subtitle){const files=Array.from(input.files||[]);if(!files.length)return;const max=input.id==="audio-file"?500*1024*1024:15*1024*1024;const audio=/\.(mp3|wav|flac|aiff|aif|m4a|aac|ogg)$/i;const image=/\.(jpg|jpeg|png|webp)$/i;const bad=files.find(f=>!(input.id==="audio-file"?audio:image).test(f.name)||f.size>max);if(bad){toast("Unsupported file format or file too large.");input.value="";return}title.textContent=files.length===1?files[0].name:files.length+" files selected";subtitle.textContent=files.map(f=>f.name+" ("+(f.size/1048576).toFixed(1)+" MB)").join(" · ")}
 $("#browse-audio").addEventListener("click",()=>$("#audio-file").click());$("#browse-art").addEventListener("click",()=>$("#art-file").click());$("#browse-profile-photo").addEventListener("click",()=>$("#profile-photo").click());
 $("#profile-photo").addEventListener("change",()=>setFile($("#profile-photo"),$("#profile-photo-title"),$("#profile-photo-subtitle")));
