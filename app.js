@@ -401,9 +401,32 @@ function renderSelectedTrackTitles(){
  const sharedGenre=$("#genre").value||"",sharedExplicit=$("#explicit").value||"";
  host.innerHTML=files.length?'<div class="multi-track-heading"><b>Tracklist & individual song details</b><small>All selected songs are uploaded together as one '+escapeHtml(type)+'. Drag the files into the order you want before selecting them. Each song keeps its own title, credits and ISRC.</small></div>'+files.map((file,index)=>{
   const base=escapeHtml(file.name.replace(/\.[^.]+$/,""));
-  return '<article class="multi-track-card" data-track-row="'+index+'"><div class="multi-track-card-head"><span class="track-number">'+String(index+1).padStart(2,"0")+'</span><div class="multi-track-name"><input type="text" data-track-title="'+index+'" value="'+base+'" aria-label="Track '+(index+1)+' title" required><small>'+escapeHtml(file.name)+' · '+(file.size/1024/1024).toFixed(1)+' MB</small></div></div><div class="multi-track-fields"><label><span>Genre</span><input data-track-genre placeholder="Use release default: '+escapeHtml(sharedGenre||"choose above")+'"></label><label><span>Explicit content</span><select data-track-explicit><option value="">Use release default: '+escapeHtml(sharedExplicit||"choose above")+'</option><option value="Clean">Clean</option><option value="Explicit">Explicit</option><option value="Instrumental">Instrumental</option></select></label><label><span>Featured artists</span><input data-track-featured placeholder="Use release credits or enter names"></label><label><span>Producer(s)</span><input data-track-producers placeholder="Use release credits or enter names"></label><label><span>Songwriter(s)</span><input data-track-songwriters placeholder="Use release credits or enter names"></label><label><span>Composer(s)</span><input data-track-composers placeholder="Use release credits or enter names"></label><label><span>Track ISRC</span><input data-track-isrc placeholder="Unique ISRC for this song"></label><label class="track-lyrics-field"><span>Lyrics (optional)</span><textarea data-track-lyrics rows="2" placeholder="Lyrics for this song"></textarea></label></div></article>';
+  return '<article class="multi-track-card" data-track-row="'+index+'"><div class="multi-track-card-head"><span class="track-number">'+String(index+1).padStart(2,"0")+'</span><div class="multi-track-name"><input type="text" data-track-title="'+index+'" value="'+base+'" aria-label="Track '+(index+1)+' title" required><small>'+escapeHtml(file.name)+' · '+(file.size/1024/1024).toFixed(1)+' MB</small></div><div class="track-order-controls"><button type="button" data-track-move="up" aria-label="Move track '+(index+1)+' up" '+(index===0?'disabled':'')+'>↑</button><button type="button" data-track-move="down" aria-label="Move track '+(index+1)+' down" '+(index===files.length-1?'disabled':'')+'>↓</button></div></div><div class="multi-track-fields"><label><span>Genre</span><input data-track-genre placeholder="Use release default: '+escapeHtml(sharedGenre||"choose above")+'"></label><label><span>Explicit content</span><select data-track-explicit><option value="">Use release default: '+escapeHtml(sharedExplicit||"choose above")+'</option><option value="Clean">Clean</option><option value="Explicit">Explicit</option><option value="Instrumental">Instrumental</option></select></label><label><span>Featured artists</span><input data-track-featured placeholder="Use release credits or enter names"></label><label><span>Producer(s)</span><input data-track-producers placeholder="Use release credits or enter names"></label><label><span>Songwriter(s)</span><input data-track-songwriters placeholder="Use release credits or enter names"></label><label><span>Composer(s)</span><input data-track-composers placeholder="Use release credits or enter names"></label><label><span>Track ISRC</span><input data-track-isrc placeholder="Unique ISRC for this song"></label><label class="track-lyrics-field"><span>Lyrics (optional)</span><textarea data-track-lyrics rows="2" placeholder="Lyrics for this song"></textarea></label></div></article>';
  }).join(""):'<p class="field-help">Choose all audio files for this '+escapeHtml(type)+' in one selection. The tracklist will appear here for ordering and individual song details.</p>';
 }
+function syncTrackOrderFromCards(){
+ const host=$("#multi-track-list"),cards=Array.from(host.querySelectorAll("[data-track-row]")),previousFiles=selectedTrackFiles.slice();
+ const reordered=cards.map(card=>previousFiles[Number(card.dataset.trackRow)]).filter(Boolean);
+ if(reordered.length!==cards.length){toast("Track order could not be updated. Please reselect your audio files.");return;}
+ selectedTrackFiles=reordered;
+ const transfer=new DataTransfer();reordered.forEach(file=>transfer.items.add(file));$("#audio-file").files=transfer.files;
+ cards.forEach((card,index)=>{
+  card.dataset.trackRow=String(index);
+  card.querySelector(".track-number").textContent=String(index+1).padStart(2,"0");
+  card.querySelector('[data-track-move="up"]').disabled=index===0;
+  card.querySelector('[data-track-move="down"]').disabled=index===cards.length-1;
+  card.querySelector('[data-track-move="up"]').setAttribute("aria-label","Move track "+(index+1)+" up");
+  card.querySelector('[data-track-move="down"]').setAttribute("aria-label","Move track "+(index+1)+" down");
+ });
+}
+$("#multi-track-list").addEventListener("click",event=>{
+ const button=event.target.closest("[data-track-move]");if(!button)return;
+ const card=button.closest("[data-track-row]");if(!card)return;
+ const cards=Array.from($("#multi-track-list").querySelectorAll("[data-track-row]")),index=cards.indexOf(card),next=cards[index+(button.dataset.trackMove==="up"?-1:1)];
+ if(!next)return;
+ if(button.dataset.trackMove==="up")next.before(card);else next.after(card);
+ try{syncTrackOrderFromCards()}catch(error){toast("Your browser could not reorder these files. Reselect them in the desired order.");}
+});
 $("#release-type").addEventListener("change",renderSelectedTrackTitles);
 $("#audio-file").addEventListener("change",()=>{
  const files=Array.from($("#audio-file").files||[]);
