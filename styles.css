@@ -158,3 +158,7 @@ textarea{resize:vertical;overflow-wrap:anywhere}
 .track-order-controls{display:flex;flex-direction:column;gap:4px;flex:0 0 auto}
 .track-order-controls button{width:28px;height:25px;border:1px solid #475569;border-radius:6px;background:#1e293b;color:#f8fafc;font-size:13px;line-height:1;cursor:pointer}
 .track-order-controls button:disabled{opacity:.3;cursor:not-allowed}
+
+.draft-delete-button{border-color:#b42335!important;color:#e3293f!important;background:#fff!important}
+.draft-delete-button:hover{background:#fff0f1!important;border-color:#d92736!important;color:#a51f2c!important}
+.draft-delete-button:disabled{opacity:.55;cursor:wait}
