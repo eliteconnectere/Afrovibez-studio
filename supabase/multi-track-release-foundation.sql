@@ -201,4 +201,14 @@ grant execute on function public.admin_review_studio_release(uuid,text,text) to 
 
 grant select (release_id, track_number) on public.studio_tracks to anon, authenticated;
 
+drop policy if exists "artists delete own empty grouped releases" on public.studio_releases;
+create policy "artists delete own empty grouped releases"
+on public.studio_releases for delete to authenticated
+using (
+ status in ('draft','pending','rejected')
+ and exists(select 1 from public.studio_artists a where a.id=studio_releases.artist_id and a.owner_user_id=(select auth.uid()))
+ and not exists(select 1 from public.studio_tracks t where t.release_id=studio_releases.id)
+);
+
+
 commit;
