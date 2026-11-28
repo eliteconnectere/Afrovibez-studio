@@ -143,7 +143,7 @@ async function loadBoostRequests(){
  const statusLabel={requested:"Awaiting Management review",priced:"Quote ready",approved:"Approved by Management",declined:"Declined",completed:"Completed",cancelled:"Cancelled"};
  host.innerHTML=data.map(item=>{
   const track=releases.find(r=>r.id===item.track_id);
-  const detail=String(item.request_note||"").split("\\n").map(escapeHtml).join("<br>");
+  const detail=String(item.request_note||"").split("\n").map(escapeHtml).join("<br>");
   return '<article class="panel" style="padding:16px;margin:12px 0"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><strong>'+escapeHtml(track?.title||"Your song")+'</strong><span class="status '+(item.status==="completed"||item.status==="approved"?"live":item.status==="declined"?"rejected":"review")+'">'+escapeHtml(statusLabel[item.status]||item.status)+'</span></div><p style="margin:10px 0 6px"><b>Management quote:</b> '+escapeHtml(boostMoney(item.admin_price_minor,item.currency))+'</p><div class="field-help">'+detail+'</div>'+(item.admin_note?'<p class="field-help" style="margin-top:10px"><b>Management note:</b> '+escapeHtml(item.admin_note)+'</p>':"")+'<small class="field-help">Requested '+(item.requested_at?new Date(item.requested_at).toLocaleString():"—")+'</small></article>';
  }).join("");
 }
@@ -154,7 +154,7 @@ $("#boost-request-form")?.addEventListener("submit",async event=>{
  if(!track||track.status!=="approved"){toast("Choose one of your approved live songs.");return;}
  const country=$("#boost-country").value.trim(),genre=$("#boost-genre").value.trim(),duration=Number($("#boost-duration").value),goals=$("#boost-goals").value.trim();
  if(!country||![7,14,30].includes(duration)){toast("Complete the required campaign details.");return;}
- const requestNote=["Campaign type: Song Boost","Target country: "+country,"Audience genre: "+(genre||track.genre||"Open to recommendation"),"Requested duration: "+duration+" days","Campaign goals: "+(goals||"Not specified")].join("\\n");
+ const requestNote=["Campaign type: Song Boost","Target country: "+country,"Audience genre: "+(genre||track.genre||"Open to recommendation"),"Requested duration: "+duration+" days","Campaign goals: "+(goals||"Not specified")].join("\n");
  const button=$("#submit-boost-request"),label=button.textContent;button.disabled=true;button.textContent="Submitting request…";
  const {error}=await supabase.from("studio_promotion_requests").insert({artist_id:currentArtist.id,track_id:track.id,request_note:requestNote,currency:"NGN"});
  button.disabled=false;button.textContent=label;
