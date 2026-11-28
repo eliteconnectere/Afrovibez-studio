@@ -646,7 +646,7 @@ renderAll();$("#refresh-analytics")?.addEventListener("click",()=>loadAnalytics(
    else if(active==="page-analytics")await loadAnalytics();
    else if(active==="page-boost"){populateBoostTracks();await loadBoostRequests();}
    else if(active==="page-upload"){if(!editingReleaseId)applyArtistDeviceMemory();}
-   else if(active==="page-artist-profile")await loadArtistProfile?.();
+   else if(active==="page-artist-profile")await renderArtistIdentity();
    indicator.textContent="Updated";
   }catch(error){indicator.textContent="Refresh failed";}
   finally{setTimeout(()=>{indicator.classList.remove("visible","refreshing");busy=false;},850);}
