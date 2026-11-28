@@ -48,7 +48,7 @@ async function loadOverview(){
  }
  if(welcome)welcome.textContent="Welcome back, "+currentArtist.stage_name;
  if(subtitle)subtitle.textContent="Here is what is happening with your music and artist workspace.";
- const mine=releases.filter(r=>r.status!=="deleted");
+ const mine=groupedReleases.filter(r=>r.status!=="deleted");
  const live=mine.filter(r=>r.status==="approved"&&(!r.release_date||r.release_date<=localToday())).length;
  const pending=mine.filter(r=>r.status==="pending").length;
  $("#dashboard-release-count").textContent=mine.length.toLocaleString();
@@ -56,7 +56,7 @@ async function loadOverview(){
  $("#dashboard-pending-count").textContent=pending.toLocaleString();
  $("#dashboard-release-note").textContent=mine.length===1?"1 release in your catalogue":mine.length+" releases in your catalogue";
  const recent=[...mine].sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0)).slice(0,5);
- $("#dashboard-recent-releases").innerHTML=recent.length?recent.map(r=>'<tr><td><div class="track-cell"><span class="cover">♫</span><span>'+escapeHtml(r.title||"Untitled draft")+'<small>'+(r.genre?escapeHtml(r.genre):"Music release")+'</small></span></div></td><td>'+statusBadge(r.status,r.release_date)+'</td><td>'+ (r.created_at?new Date(r.created_at).toLocaleDateString():"—")+'</td></tr>').join(""):'<tr><td colspan="3" class="dashboard-empty">No releases yet. Upload your first song to get started.</td></tr>';
+ $("#dashboard-recent-releases").innerHTML=recent.length?recent.map(r=>'<tr><td><div class="track-cell"><span class="cover">♫</span><span>'+escapeHtml(r.title||"Untitled draft")+'<small>'+((r.release_type||"Single")+" · "+((r.track_count||1)+" track"+((r.track_count||1)===1?"":"s")))+'</small></span></div></td><td>'+statusBadge(r.status,r.release_date)+'</td><td>'+ (r.created_at?new Date(r.created_at).toLocaleDateString():"—")+'</td></tr>').join(""):'<tr><td colspan="3" class="dashboard-empty">No releases yet. Upload your first song to get started.</td></tr>';
  const setup=[
   ["Artist name",!!currentArtist.stage_name],
   ["Artist type",!!currentArtist.artist_type],
@@ -382,7 +382,7 @@ async function submitRelease(asDraft){
   if(!currentArtist.stage_name||!currentArtist.artist_type||!currentArtist.country||!currentArtist.city||!currentArtist.bio||!currentArtist.avatar_path||!currentArtist.contact_email)missing.push("Complete all required artist profile details first.");
   if(!releaseTitle)missing.push("Release title");
   if(!genre)missing.push("Genre");if(!type)missing.push("Release type");if(!language)missing.push("Language");if(!releaseDate)missing.push("Release date");if(!explicit)missing.push("Explicit-content classification");
-  if(type==="Single"&&effectiveFiles.length!==1&&!existingTrack)missing.push("Upload one audio file for a Single.");
+  if(type==="Single"&&effectiveFiles.length!==1&&!existingTrack)missing.push("Upload one audio file for a Single.");\n  if(asDraft&&type!=="Single")missing.push("Multi-track drafts are not available yet. Submit the complete tracklist when it is ready.");
   if(type!=="Single"&&files.length<2)missing.push("Choose at least two audio files for an EP, Album, Mixtape or Compilation.");
   if(trackTitles.some(x=>!x))missing.push("Every track needs a title.");
   if(!artwork&&!existingTrack?.artwork_path)missing.push("Cover artwork");
