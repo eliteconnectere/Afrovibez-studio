@@ -24,8 +24,7 @@ create table if not exists public.studio_releases (
   reviewed_by uuid references auth.users(id),
   approved_at timestamptz,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  constraint studio_releases_single_track_type check (release_type <> 'Single' or id is not null)
+  updated_at timestamptz not null default now()
 );
 
 alter table public.studio_tracks
@@ -41,34 +40,34 @@ create index if not exists studio_tracks_release_order_idx
   on public.studio_tracks(release_id, track_number);
 
 -- Preserve every existing song and its approval history as a one-track release.
+-- Generate a stable one-to-one map first; this avoids ambiguous joins when two
+-- legacy tracks share a title and timestamp.
+create temporary table studio_legacy_release_map (
+  track_id uuid primary key,
+  release_id uuid not null unique
+) on commit drop;
+
+insert into studio_legacy_release_map(track_id, release_id)
+select id, gen_random_uuid()
+from public.studio_tracks
+where release_id is null;
+
 insert into public.studio_releases (
-  artist_id, title, release_type, genre, language, artwork_path,
+  id, artist_id, title, release_type, genre, language, artwork_path,
   release_date, description, label_name, upc, status, review_note,
   submitted_at, reviewed_at, reviewed_by, approved_at, created_at, updated_at
 )
 select
-  t.artist_id, coalesce(nullif(btrim(t.title),''),'Untitled release'),
+  m.release_id, t.artist_id, coalesce(nullif(btrim(t.title),''),'Untitled release'),
   'Single', t.genre, t.language, t.artwork_path,
   t.release_date, t.description, t.label_name, t.upc, t.status, t.review_note,
   t.submitted_at, t.reviewed_at, t.reviewed_by, t.approved_at, t.created_at, t.updated_at
 from public.studio_tracks t
-where t.release_id is null;
+join studio_legacy_release_map m on m.track_id = t.id;
 
-with legacy_map as (
-  select
-    t.id as track_id,
-    r.id as release_id
-  from public.studio_tracks t
-  join public.studio_releases r
-    on r.artist_id = t.artist_id
-   and r.created_at = t.created_at
-   and r.title = coalesce(nullif(btrim(t.title),''),'Untitled release')
-   and r.release_type = 'Single'
-  where t.release_id is null
-)
 update public.studio_tracks t
 set release_id = m.release_id, track_number = 1
-from legacy_map m
+from studio_legacy_release_map m
 where t.id = m.track_id;
 
 alter table public.studio_releases enable row level security;
