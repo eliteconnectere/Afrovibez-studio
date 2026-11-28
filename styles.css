@@ -154,3 +154,7 @@ textarea{resize:vertical;overflow-wrap:anywhere}
  .multi-track-card{padding:11px}
  .multi-track-card-head{align-items:flex-start}
 }
+
+.track-order-controls{display:flex;flex-direction:column;gap:4px;flex:0 0 auto}
+.track-order-controls button{width:28px;height:25px;border:1px solid #475569;border-radius:6px;background:#1e293b;color:#f8fafc;font-size:13px;line-height:1;cursor:pointer}
+.track-order-controls button:disabled{opacity:.3;cursor:not-allowed}
