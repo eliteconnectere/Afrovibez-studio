@@ -71,4 +71,10 @@ for each row execute function public.notify_studio_release_parent_status();
 revoke all on function public.notify_studio_release_parent_status() from public, anon, authenticated;
 revoke all on function public.notify_studio_release_status() from public, anon, authenticated;
 
-alter publication supabase_realtime add table public.studio_notifications;
+do $publication$
+begin
+  if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='studio_notifications') then
+    alter publication supabase_realtime add table public.studio_notifications;
+  end if;
+end
+$publication$;
