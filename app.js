@@ -12,7 +12,7 @@ let editingReleaseId = null;
 const statusNames={live:"Live",review:"Under review",draft:"Draft",rejected:"Needs changes",deleted:"Deleted by me",revoked:"Withdrawn by AfroVibez"};
 const $=s=>document.querySelector(s);
 const $$=s=>document.querySelectorAll(s);
-function toast(message){const el=$("#toast");el.textContent=message;el.classList.add("show");clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>el.classList.remove("show"),3500)}
+function toast(message,options={}){const el=$("#toast");el.textContent=(options.celebration?"🎉 ":"")+message;el.classList.toggle("celebration",!!options.celebration);el.classList.add("show");clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>{el.classList.remove("show","celebration")},options.duration||3500)}
 async function renderArtistIdentity(){
  const name=currentArtist?.stage_name||currentUser?.email?.split("@")[0]||"Artist";
  const initials=name.trim().split(/\s+/).slice(0,2).map(part=>part[0]||"").join("").toUpperCase()||"AV";
@@ -208,18 +208,56 @@ async function loadAnalytics(){
 
 function openModal(title,copy){$("#modal-title").textContent=title;$("#modal-copy").textContent=copy;$("#modal-backdrop").classList.add("show")}
 $("#modal-close").addEventListener("click",()=>$("#modal-backdrop").classList.remove("show"));$("#modal-ok").addEventListener("click",()=>$("#modal-backdrop").classList.remove("show"));$("#modal-backdrop").addEventListener("click",e=>{if(e.target.id==="modal-backdrop")e.currentTarget.classList.remove("show")});
-async function openNotifications(){
-  if(!currentUser){openModal("Sign in for notifications","Release updates are linked to your artist account. Sign in to see submission and review activity.");return;}
-  const {data,error}=await supabase.from("studio_notifications").select("*").eq("user_id",currentUser.id).order("created_at",{ascending:false}).limit(20);
-  if(error){toast("Notifications could not be loaded: "+error.message);return;}
-  const items=data||[];
-  if(!items.length){openModal("No release updates yet","When the AfroVibez review team updates one of your releases, the notification will appear here.");return;}
-  const lines=items.map(n=>(n.title||"Release update")+"\\n"+n.message+" · "+new Date(n.created_at).toLocaleString());
-  const unread=items.filter(n=>!n.read_at).map(n=>n.id);
-  if(unread.length){await supabase.from("studio_notifications").update({read_at:new Date().toISOString()}).in("id",unread);$("#notifications em").style.display="none";}
-  openModal("Release notifications",lines.join("\\n\\n"));
+let notificationChannel=null;
+let notificationPollTimer=null;
+function showNotificationToast(notification){
+ if(!notification||!currentUser)return;
+ const key="afrovibe.notification-toast."+currentUser.id+"."+notification.id;
+ if(sessionStorage.getItem(key))return;
+ sessionStorage.setItem(key,"1");
+ const approved=(notification.title||"").toLowerCase().includes("approved");
+ toast((notification.title||"Release update")+" — "+(notification.message||"Your release status has changed."),{celebration:approved,duration:approved?6500:5000});
 }
-async function checkReviewNotifications(){if(!currentUser)return;const {data,error}=await supabase.from("studio_notifications").select("id,title,message,created_at").eq("user_id",currentUser.id).is("read_at",null).order("created_at",{ascending:false}).limit(5);if(error)return;const badge=$("#notifications em");if(badge)badge.style.display=data?.length?"block":"none";if(data?.length){const latest=data[0],seen=localStorage.getItem("afrovibe.last-notification-toast");if(seen!==latest.id){localStorage.setItem("afrovibe.last-notification-toast",latest.id);toast(latest.title+" — "+latest.message);}}}
+async function refreshNotificationBadge(){
+ if(!currentUser||!supabase)return;
+ const {count,error}=await supabase.from("studio_notifications").select("id",{count:"exact",head:true}).eq("user_id",currentUser.id).is("read_at",null);
+ if(error)return;
+ const badge=$("#notifications em");
+ if(badge){badge.style.display=count?"block":"none";badge.setAttribute("aria-label",count?count+" unread notifications":"No unread notifications");}
+}
+function stopNotificationRealtime(){
+ if(notificationChannel&&supabase){supabase.removeChannel(notificationChannel);notificationChannel=null;}
+ if(notificationPollTimer){clearInterval(notificationPollTimer);notificationPollTimer=null;}
+}
+function startNotificationRealtime(){
+ if(!currentUser||!supabase)return;
+ if(notificationChannel)stopNotificationRealtime();
+ notificationChannel=supabase.channel("studio-notifications-"+currentUser.id).on("postgres_changes",{event:"INSERT",schema:"public",table:"studio_notifications",filter:"user_id=eq."+currentUser.id},payload=>{
+  showNotificationToast(payload.new);
+  void refreshNotificationBadge();
+ }).subscribe();
+ if(!notificationPollTimer)notificationPollTimer=setInterval(()=>{if(currentUser)void checkReviewNotifications()},45000);
+ void refreshNotificationBadge();
+}
+async function openNotifications(){
+ if(!currentUser){openModal("Sign in for notifications","Release updates are linked to your artist account. Sign in to see submission and review activity.");return;}
+ const {data,error}=await supabase.from("studio_notifications").select("*").eq("user_id",currentUser.id).order("created_at",{ascending:false}).limit(20);
+ if(error){toast("Notifications could not be loaded: "+error.message);return;}
+ const items=data||[];
+ if(!items.length){openModal("No release updates yet","When the AfroVibez review team updates one of your releases, the notification will appear here.");return;}
+ const lines=items.map(n=>(n.title||"Release update")+"\\n"+n.message+" · "+new Date(n.created_at).toLocaleString());
+ const unread=items.filter(n=>!n.read_at).map(n=>n.id);
+ if(unread.length){await supabase.from("studio_notifications").update({read_at:new Date().toISOString()}).in("id",unread);await refreshNotificationBadge();}
+ openModal("Release notifications",lines.join("\\n\\n"));
+}
+async function checkReviewNotifications(){
+ if(!currentUser)return;
+ const {data,error}=await supabase.from("studio_notifications").select("id,title,message,created_at").eq("user_id",currentUser.id).is("read_at",null).order("created_at",{ascending:false}).limit(20);
+ if(error)return;
+ const badge=$("#notifications em");
+ if(badge){badge.style.display=data?.length?"block":"none";badge.setAttribute("aria-label",data?.length?data.length+" unread notifications":"No unread notifications");}
+ if(data?.length)showNotificationToast(data[0]);
+}
 $("#notifications").addEventListener("click",openNotifications);
 $("#profile-menu").addEventListener("click",()=>showPage("artist-profile"));
 const cityCountryCodes=new Map();
@@ -308,8 +346,8 @@ $("#art-file").addEventListener("change",()=>setFile($("#art-file"),$("#art-titl
 function addAuthUi(){const top=$(".top-actions");const button=document.createElement("button");button.className="outline-button";button.id="auth-action";button.textContent="Sign in";top.prepend(button);const style=document.createElement("style");style.textContent="#auth-panel{position:fixed;inset:0;background:#10182899;z-index:10000;display:none;align-items:center;justify-content:center;padding:20px}#auth-panel .auth-card{background:white;color:#172033;border-radius:18px;padding:28px;width:min(440px,100%);box-shadow:0 20px 70px #0003}#auth-panel input{width:100%;padding:12px;border:1px solid #d0d5dd;border-radius:9px;margin:7px 0 14px}#auth-panel button{margin:5px 8px 0 0}#auth-panel .auth-row{display:flex;gap:8px;flex-wrap:wrap}";document.head.append(style);const panel=document.createElement("div");panel.id="auth-panel";panel.innerHTML='<div class="auth-card"><h2 id="auth-heading">Artist sign in</h2><p id="auth-copy">Create an account to manage your music releases.</p><label>Email<input id="auth-email" type="email" autocomplete="email" required></label><label>Password<input id="auth-password" type="password" minlength="8" autocomplete="current-password" required></label><div class="auth-row"><button class="primary-button" id="auth-submit">Sign in</button><button class="outline-button" id="auth-toggle">Create account</button><button class="outline-button" id="auth-cancel">Cancel</button></div></div>';document.body.append(panel);$("#auth-action").addEventListener("click",()=>currentUser?signOut():showAuthDialog());$("#auth-cancel").addEventListener("click",()=>panel.style.display="none");$("#auth-toggle").addEventListener("click",()=>{const signup=$("#auth-submit").dataset.mode!=="signup";$("#auth-submit").dataset.mode=signup?"signup":"signin";$("#auth-submit").textContent=signup?"Create account":"Sign in";$("#auth-heading").textContent=signup?"Create your artist account":"Artist sign in";$("#auth-copy").textContent=signup?"Use your email and a password of at least 8 characters.":"Sign in to your AfroVibe Studio account."});$("#auth-submit").addEventListener("click",handleAuth)}
 function showAuthDialog(){if(!currentUser){$("#auth-panel").style.display="flex";$("#auth-submit").dataset.mode="signin";$("#auth-submit").textContent="Sign in"}}
 async function handleAuth(){if(!supabase){toast("Secure connection is unavailable. Please try again shortly.");return;}const email=$("#auth-email").value.trim();const password=$("#auth-password").value;if(!email||password.length<8){toast("Enter a valid email and a password of at least 8 characters.");return}const signup=$("#auth-submit").dataset.mode==="signup";$("#auth-submit").disabled=true;try{const result=signup?await supabase.auth.signUp({email,password,options:{data:{display_name:email.split("@")[0]},emailRedirectTo:"https://afrovibez-studio.vercel.app/"}}):await supabase.auth.signInWithPassword({email,password});if(result.error)throw result.error;if(signup&&!result.data.session){toast("Account created. Check your email to confirm it, then sign in.");$("#auth-panel").style.display="none"}else{$("#auth-panel").style.display="none";await loadAccount();toast(signup?"Artist account created.":"Welcome back.")}}catch(e){toast(e.message||"Authentication failed.")}finally{$("#auth-submit").disabled=false}}
-async function signOut(){if(!supabase){toast("Secure connection is unavailable.");return;}await supabase.auth.signOut();currentUser=null;currentArtist=null;releases=[];$("#auth-action").textContent="Sign in";renderAll();toast("Signed out.")}
-async function loadAccount(){const {data:{user}}=await supabase.auth.getUser();currentUser=user;if(!user){$("#auth-action").textContent="Sign in";return}$("#auth-action").textContent="Sign out";const {data,error}=await supabase.from("studio_artists").select("*").eq("owner_user_id",user.id).maybeSingle();if(error)throw error;currentArtist=data;await renderArtistIdentity();if(data){await loadReleases();if(!releases.length)showPage("upload");$("#artist-name").value=data.stage_name||"";$("#profile-stage-name").value=data.stage_name||"";$("#profile-bio").value=data.bio||"";$("#profile-country").value=data.country||"";void loadCities(data.country||"",data.city||"");$("#profile-language").value=data.primary_language||"";$("#profile-artist-type").value=data.artist_type||"";$("#profile-city").value=data.city||"";$("#profile-contact").value=data.contact_email||"";$("#profile-legal-name").value=data.legal_name||"";$("#profile-website").value=data.website||"";$("#profile-instagram").value=data.instagram||"";$("#profile-tiktok").value=data.tiktok||"";$("#profile-youtube").value=data.youtube||"";$("#profile-facebook").value=data.facebook||"";$("#profile-music-link").value=data.music_link||"";$("#profile-management").value=data.management||"";$("#artist-name").value=data.stage_name||"";await loadOverview()}else{releases=[];renderAll();await loadOverview();showPage("artist-profile");toast("Welcome to AfroVibe Studio. Complete your artist profile before uploading music.");}}
+async function signOut(){if(!supabase){toast("Secure connection is unavailable.");return;}stopNotificationRealtime();await supabase.auth.signOut();currentUser=null;currentArtist=null;releases=[];$("#auth-action").textContent="Sign in";renderAll();toast("Signed out.")}
+async function loadAccount(){const {data:{user}}=await supabase.auth.getUser();currentUser=user;if(!user){stopNotificationRealtime();$("#auth-action").textContent="Sign in";return}$("#auth-action").textContent="Sign out";const {data,error}=await supabase.from("studio_artists").select("*").eq("owner_user_id",user.id).maybeSingle();if(error)throw error;currentArtist=data;startNotificationRealtime();await renderArtistIdentity();if(data){await loadReleases();if(!releases.length)showPage("upload");$("#artist-name").value=data.stage_name||"";$("#profile-stage-name").value=data.stage_name||"";$("#profile-bio").value=data.bio||"";$("#profile-country").value=data.country||"";void loadCities(data.country||"",data.city||"");$("#profile-language").value=data.primary_language||"";$("#profile-artist-type").value=data.artist_type||"";$("#profile-city").value=data.city||"";$("#profile-contact").value=data.contact_email||"";$("#profile-legal-name").value=data.legal_name||"";$("#profile-website").value=data.website||"";$("#profile-instagram").value=data.instagram||"";$("#profile-tiktok").value=data.tiktok||"";$("#profile-youtube").value=data.youtube||"";$("#profile-facebook").value=data.facebook||"";$("#profile-music-link").value=data.music_link||"";$("#profile-management").value=data.management||"";$("#artist-name").value=data.stage_name||"";await loadOverview()}else{releases=[];renderAll();await loadOverview();showPage("artist-profile");toast("Welcome to AfroVibe Studio. Complete your artist profile before uploading music.");}}
 function showValidation(id,items){const box=$("#"+id);if(!box)return;if(!items.length){box.hidden=true;box.innerHTML="";return;}box.hidden=false;box.innerHTML='<strong>Please complete these required items:</strong><ul>'+items.map(x=>'<li>'+escapeHtml(x)+'</li>').join("")+'</ul>';}
 async function saveArtistProfile(){
  if(!supabase){toast("Studio backend is not connected. Refresh and sign in again.");return;}
@@ -360,7 +398,11 @@ function renderSelectedTrackTitles(){
  const type=$("#release-type").value,files=Array.from($("#audio-file").files||[]);
  selectedTrackFiles=files;
  if(type==="Single"){host.innerHTML="";return;}
- host.innerHTML=files.length?'<div class="multi-track-heading"><b>Track order</b><small>Track titles are created from filenames. You can edit each title below.</small></div>'+files.map((file,index)=>'<label class="multi-track-row"><span class="track-number">'+String(index+1).padStart(2,"0")+'</span><span class="multi-track-name"><input type="text" data-track-title="'+index+'" value="'+escapeHtml(file.name.replace(/\.[^.]+$/,""))+'" aria-label="Track '+(index+1)+' title" required><small>'+escapeHtml(file.name)+' · '+(file.size/1024/1024).toFixed(1)+' MB</small></span></label>').join(""):'<p class="field-help">Choose multiple audio files to build your tracklist. You can reorder them by selecting files in the order you want.</p>';
+ const sharedGenre=$("#genre").value||"",sharedExplicit=$("#explicit").value||"";
+ host.innerHTML=files.length?'<div class="multi-track-heading"><b>Tracklist & individual song details</b><small>All selected songs are uploaded together as one '+escapeHtml(type)+'. Drag the files into the order you want before selecting them. Each song keeps its own title, credits and ISRC.</small></div>'+files.map((file,index)=>{
+  const base=escapeHtml(file.name.replace(/\.[^.]+$/,""));
+  return '<article class="multi-track-card" data-track-row="'+index+'"><div class="multi-track-card-head"><span class="track-number">'+String(index+1).padStart(2,"0")+'</span><div class="multi-track-name"><input type="text" data-track-title="'+index+'" value="'+base+'" aria-label="Track '+(index+1)+' title" required><small>'+escapeHtml(file.name)+' · '+(file.size/1024/1024).toFixed(1)+' MB</small></div></div><div class="multi-track-fields"><label><span>Genre</span><input data-track-genre placeholder="Use release default: '+escapeHtml(sharedGenre||"choose above")+'"></label><label><span>Explicit content</span><select data-track-explicit><option value="">Use release default: '+escapeHtml(sharedExplicit||"choose above")+'</option><option value="Clean">Clean</option><option value="Explicit">Explicit</option><option value="Instrumental">Instrumental</option></select></label><label><span>Featured artists</span><input data-track-featured placeholder="Use release credits or enter names"></label><label><span>Producer(s)</span><input data-track-producers placeholder="Use release credits or enter names"></label><label><span>Songwriter(s)</span><input data-track-songwriters placeholder="Use release credits or enter names"></label><label><span>Composer(s)</span><input data-track-composers placeholder="Use release credits or enter names"></label><label><span>Track ISRC</span><input data-track-isrc placeholder="Unique ISRC for this song"></label><label class="track-lyrics-field"><span>Lyrics (optional)</span><textarea data-track-lyrics rows="2" placeholder="Lyrics for this song"></textarea></label></div></article>';
+ }).join(""):'<p class="field-help">Choose all audio files for this '+escapeHtml(type)+' in one selection. The tracklist will appear here for ordering and individual song details.</p>';
 }
 $("#release-type").addEventListener("change",renderSelectedTrackTitles);
 $("#audio-file").addEventListener("change",()=>{
@@ -375,19 +417,24 @@ async function submitRelease(asDraft){
  const existingTrack=editingReleaseId?releases.find(r=>r.id===editingReleaseId):null;
  const type=$("#release-type").value||"Single",files=Array.from($("#audio-file").files||[]);
  const artwork=$("#art-file").files[0]||null,releaseTitle=$("#track-title").value.trim(),genre=$("#genre").value,language=$("#language").value.trim(),releaseDate=$("#release-date").value,explicit=$("#explicit").value;
- const trackTitles=type==="Single"?[releaseTitle]:files.map((file,index)=>($("#multi-track-list [data-track-title='"+index+"']")?.value||file.name.replace(/\.[^.]+$/,"")).trim());
+ const trackRows=Array.from($("#multi-track-list [data-track-row]")||[]);
+ const trackMeta=type==="Single"?[{title:releaseTitle,genre,explicit_content:explicit,featured_artists:$("#featured-artists").value.trim(),producers:$("#producers").value.trim(),songwriters:$("#songwriters").value.trim(),composers:$("#composers").value.trim(),isrc:$("#isrc").value.trim(),lyrics:$("#lyrics").value.trim()}]:trackRows.map(row=>{
+  const value=key=>row.querySelector("[data-track-"+key+"]")?.value.trim()||"";
+  return {title:value("title"),genre:value("genre")||genre,explicit_content:value("explicit")||explicit,featured_artists:value("featured")||$("#featured-artists").value.trim(),producers:value("producers")||$("#producers").value.trim(),songwriters:value("songwriters")||$("#songwriters").value.trim(),composers:value("composers")||$("#composers").value.trim(),isrc:value("isrc"),lyrics:value("lyrics")};
+ });
+ const trackTitles=trackMeta.map(track=>track.title);
  const effectiveFiles=files.length?files:(existingTrack?[null]:[]);
  const missing=[];
  if(!asDraft){
   if(!currentArtist.stage_name||!currentArtist.artist_type||!currentArtist.country||!currentArtist.city||!currentArtist.bio||!currentArtist.avatar_path||!currentArtist.contact_email)missing.push("Complete all required artist profile details first.");
   if(!releaseTitle)missing.push("Release title");
-  if(!genre)missing.push("Genre");if(!type)missing.push("Release type");if(!language)missing.push("Language");if(!releaseDate)missing.push("Release date");if(!explicit)missing.push("Explicit-content classification");
+  if(!genre)missing.push("Release genre");if(!type)missing.push("Release type");if(!language)missing.push("Language");if(!releaseDate)missing.push("Release date");
   if(type==="Single"&&effectiveFiles.length!==1&&!existingTrack)missing.push("Upload one audio file for a Single.");
   if(asDraft&&type!=="Single")missing.push("Multi-track drafts are not available yet. Submit the complete tracklist when it is ready.");
   if(type!=="Single"&&files.length<2)missing.push("Choose at least two audio files for an EP, Album, Mixtape or Compilation.");
   if(trackTitles.some(x=>!x))missing.push("Every track needs a title.");
+  trackMeta.forEach((track,index)=>{if(!track.genre)missing.push("Genre for track "+(index+1));if(!track.explicit_content)missing.push("Explicit-content classification for track "+(index+1));if(!track.producers&&!track.songwriters&&!track.composers)missing.push("At least one producer, songwriter or composer credit for track "+(index+1));});
   if(!artwork&&!existingTrack?.artwork_path)missing.push("Cover artwork");
-  if(!$("#producers").value.trim()&&!$("#songwriters").value.trim()&&!$("#composers").value.trim())missing.push("At least one producer, songwriter or composer credit");
   if(!$("#rights-check").checked)missing.push("Confirm that you own or have permission to distribute the audio and artwork");
   if(!$("#metadata-check").checked)missing.push("Confirm that all release metadata is accurate");
  }
@@ -410,7 +457,8 @@ async function submitRelease(asDraft){
   for(let i=0;i<effectiveFiles.length;i++){
    const file=effectiveFiles[i];let audioPath=existingTrack?.audio_path||null;
    if(file){const safe=file.name.replace(/[^a-zA-Z0-9._-]/g,"_"),path=currentArtist.id+"/"+crypto.randomUUID()+"-"+safe;const up=await supabase.storage.from("studio-audio").upload(path,file,{upsert:false});if(up.error)throw up.error;audioPath=path;uploadedAudio.push(path);}
-   childRows.push({artist_id:currentArtist.id,release_id:parentId,track_number:i+1,title:trackTitles[i]||releaseTitle,genre,release_type:type,language,featured_artists:$("#featured-artists").value.trim()||null,producers:$("#producers").value.trim()||null,songwriters:$("#songwriters").value.trim()||null,composers:$("#composers").value.trim()||null,label_name:$("#label-name").value.trim()||null,release_date:releaseDate||null,explicit_content:explicit||null,isrc:type==="Single"?($("#isrc").value.trim()||null):null,upc:$("#upc").value.trim()||null,lyrics:$("#lyrics").value.trim()||null,description:$("#description").value.trim()||null,audio_path:audioPath,artwork_path:artworkPath,audio_filename:file?.name||existingTrack?.audio_filename||null,allow_downloads:$("#allow-downloads").checked,rights_confirmed:!asDraft&&$("#rights-check").checked,metadata_confirmed:!asDraft&&$("#metadata-check").checked,rights_confirmed_at:!asDraft?new Date().toISOString():null,metadata_confirmed_at:!asDraft?new Date().toISOString():null,status:asDraft?"draft":"pending",submitted_at:asDraft?null:new Date().toISOString()});
+   const track=trackMeta[i]||{};
+   childRows.push({artist_id:currentArtist.id,release_id:parentId,track_number:i+1,title:track.title||releaseTitle,genre:track.genre||genre,release_type:type,language,featured_artists:track.featured_artists||null,producers:track.producers||null,songwriters:track.songwriters||null,composers:track.composers||null,label_name:$("#label-name").value.trim()||null,release_date:releaseDate||null,explicit_content:track.explicit_content||null,isrc:track.isrc||null,upc:$("#upc").value.trim()||null,lyrics:track.lyrics||null,description:$("#description").value.trim()||null,audio_path:audioPath,artwork_path:artworkPath,audio_filename:file?.name||existingTrack?.audio_filename||null,allow_downloads:$("#allow-downloads").checked,rights_confirmed:!asDraft&&$("#rights-check").checked,metadata_confirmed:!asDraft&&$("#metadata-check").checked,rights_confirmed_at:!asDraft?new Date().toISOString():null,metadata_confirmed_at:!asDraft?new Date().toISOString():null,status:asDraft?"draft":"pending",submitted_at:asDraft?null:new Date().toISOString()});
   }
   if(existingTrack){
    const row=childRows[0];const {error}=await supabase.from("studio_tracks").update(row).eq("id",existingTrack.id);if(error)throw error;
@@ -456,7 +504,7 @@ async function boot(){
  addAuthUi();
  try{await loadSupabaseLibrary();supabase=createSupabaseClient(SUPABASE_URL,SUPABASE_ANON_KEY);}
  catch(e){toast(e.message||"Secure connection unavailable. Navigation is still available.");return;}
- supabase.auth.onAuthStateChange((_event,session)=>{currentUser=session?.user||null;$("#auth-action").textContent=currentUser?"Sign out":"Sign in";if(currentUser)queueMicrotask(()=>loadAccount().catch(e=>toast(e.message)));else{currentArtist=null;releases=[];void renderArtistIdentity();renderAll()}});
+ supabase.auth.onAuthStateChange((_event,session)=>{currentUser=session?.user||null;$("#auth-action").textContent=currentUser?"Sign out":"Sign in";if(currentUser)queueMicrotask(()=>loadAccount().catch(e=>toast(e.message)));else{stopNotificationRealtime();currentArtist=null;releases=[];void renderArtistIdentity();renderAll()}});
  try{await loadAccount()}catch(e){toast(e.message||"Could not load your Studio account.")}
 }
 renderAll();$("#refresh-analytics")?.addEventListener("click",()=>loadAnalytics());boot().catch(e=>toast(e.message||"Studio could not start. Please refresh the page."));
