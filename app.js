@@ -6,6 +6,7 @@ let supabase = null;
 let currentUser = null;
 let currentArtist = null;
 let releases = [];
+let groupedReleases = [];
 let analyticsByTrack = {};
 let editingReleaseId = null;
 const statusNames={live:"Live",review:"Under review",draft:"Draft",rejected:"Needs changes",deleted:"Deleted by me",revoked:"Withdrawn by AfroVibez"};
@@ -84,12 +85,18 @@ async function loadOverview(){
 }
 function renderAll(){
  const query=$("#release-search").value.toLowerCase(),filter=$("#status-filter").value;
- const list=releases.filter(r=>{
-  const scheduled=r.status==="approved"&&r.release_date&&r.release_date>localToday();
-  const matches=filter==="all"||(filter==="live"&&r.status==="approved"&&!scheduled)||(filter==="scheduled"&&scheduled)||(filter==="review"&&r.status==="pending")||r.status===filter;
-  return matches&&((r.title||"")+" "+(r.studio_artists?.stage_name||r.artist||"")).toLowerCase().includes(query);
+ const rows=(groupedReleases.length?groupedReleases:releases.map(r=>({...r,track_count:1,tracks:[r]}))).filter(r=>{
+  const status=r.status, scheduled=status==="approved"&&r.release_date&&r.release_date>localToday();
+  const matches=filter==="all"||(filter==="live"&&status==="approved"&&!scheduled)||(filter==="scheduled"&&scheduled)||(filter==="review"&&status==="pending")||status===filter;
+  const trackText=(r.tracks||[]).map(t=>t.title||"").join(" ");
+  return matches&&((r.title||"")+" "+trackText+" "+(r.studio_artists?.stage_name||"")).toLowerCase().includes(query);
  });
- $("#all-releases-table").innerHTML=list.length?list.map(r=>'<tr><td><div class="track-cell"><span class="cover">♫</span><span>'+escapeHtml(r.title||"Untitled draft")+'<small>'+r.id.slice(0,8)+'</small></span></div></td><td>'+escapeHtml(r.studio_artists?.stage_name||r.artist||"")+'</td><td>'+statusBadge(r.status,r.release_date)+'</td><td>'+new Date(r.created_at).toLocaleDateString()+'</td><td>'+(analyticsByTrack[r.id]?.streams||0)+'</td><td><button class="mini-button" data-detail="'+r.id+'">Details</button>'+(["draft","rejected"].includes(r.status)?'<button class="mini-button" data-edit="'+r.id+'">Edit</button>':"")+'<button class="mini-button" data-delete="'+r.id+'">Delete song</button>'+'</td></tr>').join(""):'<tr><td colspan="6" style="text-align:center;padding:30px">No releases yet. Upload your first track to get started.</td></tr>';
+ $("#all-releases-table").innerHTML=rows.length?rows.map(r=>{
+  const tracks=r.tracks||releases.filter(t=>t.release_id===r.id);
+  const plays=tracks.reduce((n,t)=>n+(analyticsByTrack[t.id]?.streams||0),0);
+  const canEdit=r.release_type==="Single"&&tracks.length===1&&["draft","rejected"].includes(r.status);
+  return '<tr><td><div class="track-cell"><span class="cover">♫</span><span>'+escapeHtml(r.title||"Untitled release")+'<small>'+escapeHtml(r.release_type||"Single")+'</small></span></div></td><td>'+escapeHtml(r.release_type||"Single")+'</td><td>'+tracks.length+'</td><td>'+statusBadge(r.status,r.release_date)+'</td><td>'+ (r.created_at?new Date(r.created_at).toLocaleDateString():"—")+'</td><td>'+plays+'</td><td><button class="mini-button" data-detail-release="'+r.id+'">Details</button>'+(canEdit?'<button class="mini-button" data-edit="'+tracks[0].id+'">Edit</button>':"")+'</td></tr>';
+ }).join(""):'<tr><td colspan="7" style="text-align:center;padding:30px">No releases yet. Create your first release to get started.</td></tr>';
 }
 function escapeHtml(s){return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 $("#release-search").addEventListener("input",renderAll);$("#status-filter").addEventListener("change",renderAll);
@@ -117,8 +124,18 @@ $("#all-releases-table").addEventListener("click",e=>{
 });
 
 $('#all-releases-table').addEventListener('click',async e=>{const del=e.target.closest('[data-delete]');if(!del)return;const row=releases.find(x=>x.id===del.dataset.delete);if(!row)return;const confirmed=window.confirm('PERMANENTLY DELETE THIS SONG?\\n\\nThis cannot be undone. The release and its uploaded audio/artwork will be removed from your artist account and AfroVibez. You will not be able to restore or download it from Studio. To release it again, you must upload it again as a new release.\\n\\nContinue?');if(!confirmed)return;del.disabled=true;const {data,error}=await supabase.rpc('artist_delete_studio_track',{p_track_id:row.id});if(error){del.disabled=false;toast(error.message);return;}if(!data){del.disabled=false;toast('This song could not be deleted.');return;}const cleanup=[];if(row.audio_path)cleanup.push(supabase.storage.from('studio-audio').remove([row.audio_path]));if(row.artwork_path)cleanup.push(supabase.storage.from('studio-artwork').remove([row.artwork_path]));const cleanupResults=await Promise.all(cleanup);const cleanupFailed=cleanupResults.some(result=>result.error);await loadReleases();toast(cleanupFailed?'Song deleted from your account. Some stored media cleanup needs support attention.':'Song permanently deleted. To release it again, upload it again as a new release.');});
-async function loadReleases(){if(!currentArtist){releases=[];renderAll();return}const {data,error}=await supabase.from("studio_tracks").select("*,studio_artists(stage_name)").eq("artist_id",currentArtist.id).neq("status","deleted").order("created_at",{ascending:false});if(error){toast(error.message);return}releases=data||[];renderAll();populateBoostTracks();await checkReviewNotifications();}
-
+async function loadReleases(){
+ if(!currentArtist){releases=[];groupedReleases=[];renderAll();return}
+ const [trackResult,releaseResult]=await Promise.all([
+  supabase.from("studio_tracks").select("*,studio_artists(stage_name)").eq("artist_id",currentArtist.id).neq("status","deleted").order("created_at",{ascending:false}),
+  supabase.from("studio_releases").select("*,studio_artists(stage_name),studio_tracks(id,title,track_number,status,release_type,genre,audio_path,artwork_path,release_date,created_at)").eq("artist_id",currentArtist.id).neq("status","deleted").order("created_at",{ascending:false})
+ ]);
+ if(trackResult.error){toast(trackResult.error.message);return}
+ releases=trackResult.data||[];
+ if(releaseResult.error){console.warn("Grouped release list unavailable",releaseResult.error);groupedReleases=[];}
+ else groupedReleases=(releaseResult.data||[]).map(r=>({...r,tracks:(r.studio_tracks||[]).sort((a,b)=>(a.track_number||0)-(b.track_number||0)),track_count:(r.studio_tracks||[]).length}));
+ renderAll();populateBoostTracks();await checkReviewNotifications();
+}
 
 
 function populateBoostTracks(){
@@ -328,40 +345,82 @@ async function saveArtistProfile(){
  currentArtist=data;await renderArtistIdentity();$("#artist-name").value=stage;if(previousAvatar&&previousAvatar!==avatar_path){try{await supabase.storage.from("studio-artwork").remove([previousAvatar]);}catch(err){console.warn("Old profile image cleanup deferred",err);}}$("#profile-photo").value="";$("#profile-photo-title").textContent="Artist profile photo saved";$("#profile-photo-subtitle").textContent="Your photo is securely saved.";toast("Artist profile saved. Taking you to Upload Music…");showPage("upload");
 }
 $("#save-artist-profile").addEventListener("click",async()=>{try{await saveArtistProfile()}catch(e){toast(e.message||"Could not save artist profile.")}});
+let selectedTrackFiles=[];
+function renderSelectedTrackTitles(){
+ const host=$("#multi-track-list");if(!host)return;
+ const type=$("#release-type").value,files=Array.from($("#audio-file").files||[]);
+ selectedTrackFiles=files;
+ if(type==="Single"){host.innerHTML="";return;}
+ host.innerHTML=files.length?'<div class="multi-track-heading"><b>Track order</b><small>Track titles are created from filenames. You can edit each title below.</small></div>'+files.map((file,index)=>'<label class="multi-track-row"><span class="track-number">'+String(index+1).padStart(2,"0")+'</span><span class="multi-track-name"><input type="text" data-track-title="'+index+'" value="'+escapeHtml(file.name.replace(/\.[^.]+$/,""))+'" aria-label="Track '+(index+1)+' title" required><small>'+escapeHtml(file.name)+' · '+(file.size/1024/1024).toFixed(1)+' MB</small></span></label>').join(""):'<p class="field-help">Choose multiple audio files to build your tracklist. You can reorder them by selecting files in the order you want.</p>';
+}
+$("#release-type").addEventListener("change",renderSelectedTrackTitles);
+$("#audio-file").addEventListener("change",()=>{
+ const files=Array.from($("#audio-file").files||[]);
+ $("#audio-title").textContent=files.length?(files.length+" audio file"+(files.length===1?"":"s")+" selected"):"Drop your audio file here · Required";
+ $("#audio-subtitle").textContent=files.length?"Review the track order and titles below.":"MP3, WAV, FLAC, AIFF, M4A, AAC or OGG";
+ renderSelectedTrackTitles();
+});
 async function submitRelease(asDraft){
  if(!currentUser){showAuthDialog();toast("Sign in to save or submit a release.");return;}
  if(!currentArtist){showPage("artist-profile");toast("Complete and save your artist profile first.");return;}
- const existingRelease=editingReleaseId?releases.find(r=>r.id===editingReleaseId):null;
- const audio=$("#audio-file").files[0]||null,artwork=$("#art-file").files[0]||null,title=$("#track-title").value.trim(),genre=$("#genre").value,language=$("#language").value.trim(),releaseDate=$("#release-date").value,explicit=$("#explicit").value;
+ const existingTrack=editingReleaseId?releases.find(r=>r.id===editingReleaseId):null;
+ const type=$("#release-type").value||"Single",files=Array.from($("#audio-file").files||[]);
+ const artwork=$("#art-file").files[0]||null,releaseTitle=$("#track-title").value.trim(),genre=$("#genre").value,language=$("#language").value.trim(),releaseDate=$("#release-date").value,explicit=$("#explicit").value;
+ const trackTitles=type==="Single"?[releaseTitle]:files.map((file,index)=>($("#multi-track-list [data-track-title='"+index+"']")?.value||file.name.replace(/\.[^.]+$/,"")).trim());
+ const effectiveFiles=files.length?files:(existingTrack?[null]:[]);
  const missing=[];
  if(!asDraft){
   if(!currentArtist.stage_name||!currentArtist.artist_type||!currentArtist.country||!currentArtist.city||!currentArtist.bio||!currentArtist.avatar_path||!currentArtist.contact_email)missing.push("Complete all required artist profile details first.");
-  if(!title)missing.push("Release title");if(!genre)missing.push("Genre");if(!$("#release-type").value)missing.push("Release type");if(!language)missing.push("Language");if(!releaseDate)missing.push("Release date");if(!explicit)missing.push("Explicit-content classification");if(!audio&&!existingRelease?.audio_path)missing.push("Audio file");if(!artwork&&!existingRelease?.artwork_path)missing.push("Cover artwork");if(!$("#rights-check").checked)missing.push("Confirm that you own or have permission to distribute the audio and artwork");if(!$("#metadata-check").checked)missing.push("Confirm that all release metadata is accurate");if($("#release-type").value!=="Single")missing.push("Only Single releases are currently supported; multi-track releases are not enabled yet");
+  if(!releaseTitle)missing.push("Release title");
+  if(!genre)missing.push("Genre");if(!type)missing.push("Release type");if(!language)missing.push("Language");if(!releaseDate)missing.push("Release date");if(!explicit)missing.push("Explicit-content classification");
+  if(type==="Single"&&effectiveFiles.length!==1&&!existingTrack)missing.push("Upload one audio file for a Single.");
+  if(type!=="Single"&&files.length<2)missing.push("Choose at least two audio files for an EP, Album, Mixtape or Compilation.");
+  if(trackTitles.some(x=>!x))missing.push("Every track needs a title.");
+  if(!artwork&&!existingTrack?.artwork_path)missing.push("Cover artwork");
+  if(!$("#producers").value.trim()&&!$("#songwriters").value.trim()&&!$("#composers").value.trim())missing.push("At least one producer, songwriter or composer credit");
+  if(!$("#rights-check").checked)missing.push("Confirm that you own or have permission to distribute the audio and artwork");
+  if(!$("#metadata-check").checked)missing.push("Confirm that all release metadata is accurate");
  }
- showValidation("release-validation",missing);if(missing.length){toast("Submission blocked. Complete every required item.");return;}
- const audioExt=audio?audio.name.split(".").pop().toLowerCase():"",artExt=artwork?artwork.name.split(".").pop().toLowerCase():"",allowedAudio=["mp3","wav","flac","aiff","aif","m4a","aac","ogg"],allowedArt=["jpg","jpeg","png","webp"];
- if(audio&&(!allowedAudio.includes(audioExt)||audio.size===0||audio.size>500*1024*1024)){showValidation("release-validation",["Audio must be a non-empty MP3, WAV, FLAC, AIFF, M4A, AAC or OGG file no larger than 500 MB."]);return;}
- if(artwork&&(!allowedArt.includes(artExt)||artwork.size===0||artwork.size>15*1024*1024)){showValidation("release-validation",["Artwork must be a non-empty JPG, PNG or WEBP image no larger than 15 MB."]);return;}
- const button=asDraft?$("#save-draft"):$("#submit-release"),originalText=button.textContent;button.disabled=true;button.textContent=asDraft?"Saving draft…":"Uploading and submitting…";
- let audioPath=null,artPath=null;
+ showValidation("release-validation",missing);if(missing.length){toast("Submission blocked. Complete the highlighted requirements.");return;}
+ const allowedAudio=["mp3","wav","flac","aiff","aif","m4a","aac","ogg"],allowedArt=["jpg","jpeg","png","webp"];
+ for(const file of files){const ext=file.name.split(".").pop().toLowerCase();if(!allowedAudio.includes(ext)||!file.size||file.size>500*1024*1024){showValidation("release-validation",["Each audio file must be a non-empty MP3, WAV, FLAC, AIFF, M4A, AAC or OGG file no larger than 500 MB."]);return;}}
+ if(artwork){const ext=artwork.name.split(".").pop().toLowerCase();if(!allowedArt.includes(ext)||!artwork.size||artwork.size>15*1024*1024){showValidation("release-validation",["Artwork must be a non-empty JPG, PNG or WEBP image no larger than 15 MB."]);return;}}
+ const button=asDraft?$("#save-draft"):$("#submit-release"),originalText=button.textContent;button.disabled=true;button.textContent=asDraft?"Saving release…":"Uploading release…";
+ const uploadedAudio=[],uploadedArtwork=[];let parentId=null;
  try{
-  if(audio){const safeName=audio.name.replace(/[^a-zA-Z0-9._-]/g,"_");audioPath=currentArtist.id+"/"+crypto.randomUUID()+"-"+safeName;const up=await supabase.storage.from("studio-audio").upload(audioPath,audio,{upsert:false});if(up.error)throw up.error;}
-  if(artwork){const safeName=artwork.name.replace(/[^a-zA-Z0-9._-]/g,"_");artPath=currentArtist.id+"/"+crypto.randomUUID()+"-"+safeName;const up=await supabase.storage.from("studio-artwork").upload(artPath,artwork,{upsert:false});if(up.error)throw up.error;}
-  const payload={artist_id:currentArtist.id,title:title||null,genre:genre||null,release_type:$("#release-type").value||"Single",language:language||null,featured_artists:$("#featured-artists").value.trim()||null,producers:$("#producers").value.trim()||null,songwriters:$("#songwriters").value.trim()||null,composers:$("#composers").value.trim()||null,label_name:$("#label-name").value.trim()||null,release_date:releaseDate||null,explicit_content:explicit||null,isrc:$("#isrc").value.trim()||null,upc:$("#upc").value.trim()||null,lyrics:$("#lyrics").value.trim()||null,description:$("#description").value.trim()||null,audio_path:audioPath||existingRelease?.audio_path||null,artwork_path:artPath||existingRelease?.artwork_path||null,audio_filename:audio?.name||existingRelease?.audio_filename||null,allow_downloads:$("#allow-downloads").checked,status:asDraft?"draft":"pending",submitted_at:asDraft?null:new Date().toISOString(),rights_confirmed:!asDraft&&$("#rights-check").checked,metadata_confirmed:!asDraft&&$("#metadata-check").checked,rights_confirmed_at:!asDraft&&$("#rights-check").checked?new Date().toISOString():null,metadata_confirmed_at:!asDraft&&$("#metadata-check").checked?new Date().toISOString():null};
-  const savedResult=editingReleaseId
-   ? await supabase.from("studio_tracks").update(payload).eq("id",editingReleaseId).select().single()
-   : await supabase.from("studio_tracks").insert(payload).select().single();
-  if(savedResult.error)throw savedResult.error;
-  if(existingRelease&&audioPath&&existingRelease.audio_path){try{await supabase.storage.from("studio-audio").remove([existingRelease.audio_path]);}catch(err){console.warn("Old audio cleanup deferred",err);}}
-  if(existingRelease&&artPath&&existingRelease.artwork_path){try{await supabase.storage.from("studio-artwork").remove([existingRelease.artwork_path]);}catch(err){console.warn("Old artwork cleanup deferred",err);}}
-  editingReleaseId=asDraft?savedResult.data.id:null;
+  let artworkPath=existingTrack?.artwork_path||null;
+  if(artwork){const safe=artwork.name.replace(/[^a-zA-Z0-9._-]/g,"_"),path=currentArtist.id+"/"+crypto.randomUUID()+"-"+safe;const up=await supabase.storage.from("studio-artwork").upload(path,artwork,{upsert:false});if(up.error)throw up.error;artworkPath=path;uploadedArtwork.push(path);}
+  const parentPayload={artist_id:currentArtist.id,title:releaseTitle,release_type:type,genre,language,artwork_path:artworkPath,release_date:releaseDate||null,description:$("#description").value.trim()||null,label_name:$("#label-name").value.trim()||null,upc:$("#upc").value.trim()||null,status:asDraft?"draft":"pending",submitted_at:asDraft?null:new Date().toISOString()};
+  if(existingTrack?.release_id){
+   const {data:parent,error}=await supabase.from("studio_releases").update(parentPayload).eq("id",existingTrack.release_id).select().single();if(error)throw error;parentId=parent.id;
+  }else{
+   const {data:parent,error}=await supabase.from("studio_releases").insert(parentPayload).select().single();if(error)throw error;parentId=parent.id;
+  }
+  const childRows=[];
+  for(let i=0;i<effectiveFiles.length;i++){
+   const file=effectiveFiles[i];let audioPath=existingTrack?.audio_path||null;
+   if(file){const safe=file.name.replace(/[^a-zA-Z0-9._-]/g,"_"),path=currentArtist.id+"/"+crypto.randomUUID()+"-"+safe;const up=await supabase.storage.from("studio-audio").upload(path,file,{upsert:false});if(up.error)throw up.error;audioPath=path;uploadedAudio.push(path);}
+   childRows.push({artist_id:currentArtist.id,release_id:parentId,track_number:i+1,title:trackTitles[i]||releaseTitle,genre,release_type:type,language,featured_artists:$("#featured-artists").value.trim()||null,producers:$("#producers").value.trim()||null,songwriters:$("#songwriters").value.trim()||null,composers:$("#composers").value.trim()||null,label_name:$("#label-name").value.trim()||null,release_date:releaseDate||null,explicit_content:explicit||null,isrc:type==="Single"?($("#isrc").value.trim()||null):null,upc:$("#upc").value.trim()||null,lyrics:$("#lyrics").value.trim()||null,description:$("#description").value.trim()||null,audio_path:audioPath,artwork_path:artworkPath,audio_filename:file?.name||existingTrack?.audio_filename||null,allow_downloads:$("#allow-downloads").checked,rights_confirmed:!asDraft&&$("#rights-check").checked,metadata_confirmed:!asDraft&&$("#metadata-check").checked,rights_confirmed_at:!asDraft?new Date().toISOString():null,metadata_confirmed_at:!asDraft?new Date().toISOString():null,status:asDraft?"draft":"pending",submitted_at:asDraft?null:new Date().toISOString()});
+  }
+  if(existingTrack){
+   const row=childRows[0];const {error}=await supabase.from("studio_tracks").update(row).eq("id",existingTrack.id);if(error)throw error;
+  }else{
+   const {error}=await supabase.from("studio_tracks").insert(childRows);if(error)throw error;
+  }
+  editingReleaseId=asDraft&&existingTrack?existingTrack.id:null;
   await loadReleases();showValidation("release-validation",[]);
-  $("#save-draft").textContent=editingReleaseId?"Update draft":"Save draft";
-  $("#submit-release").textContent=editingReleaseId?"Update and submit for review →":"Submit for review →";
-  toast(asDraft?"Draft saved. You can reopen it from My releases to continue.":"Release submitted to the AfroVibez review team. It will appear publicly after approval.");
-  if(!asDraft){$("#audio-file").value="";$("#art-file").value="";$("#audio-title").textContent="Drop your audio file here";$("#art-title").textContent="Upload your own cover artwork";$("#track-title").value="";$("#genre").value="";$("#language").value="";$("#release-date").value="";$("#explicit").value="";$("#featured-artists").value="";$("#producers").value="";$("#songwriters").value="";$("#composers").value="";$("#label-name").value="";$("#isrc").value="";$("#upc").value="";$("#lyrics").value="";$("#description").value="";$("#allow-downloads").checked=true;$("#allow-downloads").disabled=false;$("#rights-check").checked=false;$("#metadata-check").checked=false;$("#save-draft").textContent="Save draft";$("#submit-release").textContent="Submit for review →";editingReleaseId=null;showPage("releases");}
- }catch(e){if(audioPath)await supabase.storage.from("studio-audio").remove([audioPath]);if(artPath)await supabase.storage.from("studio-artwork").remove([artPath]);toast(e.message||"Release could not be saved. Please correct the details and retry.");}
- finally{button.disabled=false;button.textContent=originalText;}
+  toast(asDraft?"Release draft saved.":"Your complete "+type.toLowerCase()+" has been submitted for Management review.");
+  if(!asDraft){
+   $("#audio-file").value="";$("#art-file").value="";$("#audio-title").textContent="Drop your audio files here · Required";$("#art-title").textContent="Upload your own cover artwork";
+   ["track-title","language","release-date","featured-artists","producers","songwriters","composers","label-name","isrc","upc","lyrics","description"].forEach(id=>$("#"+id).value="");
+   $("#genre").value="";$("#explicit").value="";$("#release-type").value="Single";$("#allow-downloads").checked=true;$("#rights-check").checked=false;$("#metadata-check").checked=false;$("#multi-track-list").innerHTML="";editingReleaseId=null;showPage("releases");
+  }
+ }catch(error){
+  if(uploadedAudio.length)await supabase.storage.from("studio-audio").remove(uploadedAudio);
+  if(uploadedArtwork.length)await supabase.storage.from("studio-artwork").remove(uploadedArtwork);
+  if(parentId&&!existingTrack)await supabase.from("studio_releases").delete().eq("id",parentId);
+  toast(error.message||"Release could not be saved. Please correct the details and retry.");
+ }finally{button.disabled=false;button.textContent=originalText;}
 }
 $("#submit-release").addEventListener("click",()=>submitRelease(false));$("#save-draft").addEventListener("click",()=>submitRelease(true));
 let createSupabaseClient = null;
