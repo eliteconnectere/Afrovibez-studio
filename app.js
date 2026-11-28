@@ -382,7 +382,8 @@ async function submitRelease(asDraft){
   if(!currentArtist.stage_name||!currentArtist.artist_type||!currentArtist.country||!currentArtist.city||!currentArtist.bio||!currentArtist.avatar_path||!currentArtist.contact_email)missing.push("Complete all required artist profile details first.");
   if(!releaseTitle)missing.push("Release title");
   if(!genre)missing.push("Genre");if(!type)missing.push("Release type");if(!language)missing.push("Language");if(!releaseDate)missing.push("Release date");if(!explicit)missing.push("Explicit-content classification");
-  if(type==="Single"&&effectiveFiles.length!==1&&!existingTrack)missing.push("Upload one audio file for a Single.");\n  if(asDraft&&type!=="Single")missing.push("Multi-track drafts are not available yet. Submit the complete tracklist when it is ready.");
+  if(type==="Single"&&effectiveFiles.length!==1&&!existingTrack)missing.push("Upload one audio file for a Single.");
+  if(asDraft&&type!=="Single")missing.push("Multi-track drafts are not available yet. Submit the complete tracklist when it is ready.");
   if(type!=="Single"&&files.length<2)missing.push("Choose at least two audio files for an EP, Album, Mixtape or Compilation.");
   if(trackTitles.some(x=>!x))missing.push("Every track needs a title.");
   if(!artwork&&!existingTrack?.artwork_path)missing.push("Cover artwork");
