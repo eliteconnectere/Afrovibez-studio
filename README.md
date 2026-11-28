@@ -31,9 +31,11 @@ Featured artists, individual credit fields when not applicable, record label, IS
 
 Drafts may be saved incomplete and edited later. Submission and administrator approval are validated in both the Studio UI and the database. Artists cannot approve or publish their own submissions.
 
-## Supported release type
+## Release grouping status
 
-Single-track releases are currently supported. EP, Album, and Mixtape publishing remain disabled until grouped multi-track release support is implemented; the interface must not imply those formats can be submitted as complete releases yet.
+The database foundation for grouped releases is now present in `supabase/multi-track-release-foundation.sql`. It adds a parent release record and ordered track association while preserving existing `studio_tracks` rows and stream-history IDs. This migration is additive and must be applied to the dedicated Studio Supabase project before the application can use it.
+
+Important: the current browser upload workflow and submission guard still use the legacy single-track flow. EP, Album, Mixtape and Compilation must not be advertised as ready for submission until the artist-facing multi-track tracklist builder, group-level validation, and Management's atomic release review flow have all been implemented and verified.
 
 ## Publication flow
 
