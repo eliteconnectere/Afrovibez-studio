@@ -131,7 +131,7 @@ $("#all-releases-table").addEventListener("click",e=>{
   const ordered=(rel.tracks||[]).slice().sort((a,b)=>(a.track_number||0)-(b.track_number||0));
   const lines=["Format: "+rel.release_type,"Status: "+releaseStatusLabel(rel),"Track count: "+ordered.length,"Genre: "+(rel.genre||"Not supplied"),"Language: "+(rel.language||"Not supplied"),"Release date: "+(rel.release_date||"Not supplied"),"Label: "+(rel.label_name||"Not supplied"),"UPC/EAN: "+(rel.upc||"Not supplied"),"Tracklist:",...ordered.map((t,i)=>(i+1)+". "+(t.title||"Untitled track"))];
   if(rel.review_note)lines.push("Management note: "+rel.review_note);
-  openModal(rel.title||"Release details",lines.join("\\n"));if(rel.status==="draft")addDraftDeleteAction("release",rel.id);else if(rel.status==="approved"&&(!rel.release_date||rel.release_date<=localToday())&&rel.release_type==="Single"&&ordered.length===1&&ordered[0].status==="approved")addLiveRemoveAction(ordered[0].id);return;
+  openModal(rel.title||"Release details",lines.join("\\n"));if(rel.status==="draft")addDraftDeleteAction("release",rel.id);else if(rel.status==="approved"&&(!rel.release_date||rel.release_date<=localToday()))ordered.filter(t=>t.status==="approved"&&(!t.release_date||t.release_date<=localToday())).forEach(t=>addLiveRemoveAction(t.id,t.title));return;
  }
  const button=e.target.closest("[data-detail]");if(!button)return;
  const r=releases.find(item=>item.id===button.dataset.detail);if(!r)return;
@@ -228,7 +228,7 @@ function addDraftDeleteAction(kind,id){
  $("#modal-ok").before(button);
 }
 
-function addLiveRemoveAction(trackId){const button=document.createElement("button");button.type="button";button.className="outline-button draft-delete-button";button.dataset.removeLiveTrack=trackId;button.textContent="Remove released song";$("#modal-ok").before(button)}
+function addLiveRemoveAction(trackId,title){const button=document.createElement("button");button.type="button";button.className="outline-button draft-delete-button";button.dataset.removeLiveTrack=trackId;button.textContent=title?"Remove: "+title:"Remove released song";$("#modal-ok").before(button)}
 async function removeLiveTrack(trackId,button){const track=releases.find(item=>item.id===trackId);if(!track||track.status!=="approved"||!currentArtist||!currentUser)return;const confirmed=window.confirm('REMOVE THIS RELEASED SONG?\n\nIt will be removed from the public AfroVibez catalogue and your active Studio releases. Existing stream history and records will be preserved. Uploaded audio and artwork will remain stored for historical integrity. This cannot be undone from Studio.\n\nContinue?');if(!confirmed)return;button.disabled=true;button.textContent="Removing…";try{const {data,error}=await supabase.rpc("artist_remove_live_studio_track",{p_track_id:trackId});if(error)throw error;if(!data)throw new Error("Only approved songs owned by your account can be removed.");$("#modal-backdrop").classList.remove("show");await loadReleases();toast("Released song removed from the public catalogue. Historical stream records were preserved.")}catch(error){button.disabled=false;button.textContent="Remove released song";toast(error.message||"Could not remove this released song.")}}
 async function deleteDraftRelease(releaseId,button){
  const release=groupedReleases.find(item=>item.id===releaseId);
