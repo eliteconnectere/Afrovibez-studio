@@ -147,3 +147,10 @@ textarea{resize:vertical;overflow-wrap:anywhere}
  .upload-side{grid-template-columns:minmax(0,1fr)}
  .artist-grid{grid-template-columns:minmax(0,1fr)}
 }
+
+@media(max-width:760px){
+ .multi-track-fields{grid-template-columns:minmax(0,1fr);margin-left:0}
+ .multi-track-fields .track-lyrics-field{grid-column:1}
+ .multi-track-card{padding:11px}
+ .multi-track-card-head{align-items:flex-start}
+}
