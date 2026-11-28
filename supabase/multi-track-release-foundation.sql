@@ -199,4 +199,6 @@ end $function$;
 revoke all on function public.admin_review_studio_release(uuid,text,text) from public, anon;
 grant execute on function public.admin_review_studio_release(uuid,text,text) to authenticated;
 
+grant select (release_id, track_number) on public.studio_tracks to anon, authenticated;
+
 commit;
