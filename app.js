@@ -5,11 +5,10 @@ const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 let supabase = null;
 let currentUser = null;
 let currentArtist = null;
-let currentRole = "artist";
 let releases = [];
 let analyticsByTrack = {};
 let editingReleaseId = null;
-const statusNames={live:"Live",review:"Under review",draft:"Draft",rejected:"Needs changes",deleted:"Deleted by me",revoked:"Revoked by admin"};
+const statusNames={live:"Live",review:"Under review",draft:"Draft",rejected:"Needs changes",deleted:"Deleted by me",revoked:"Withdrawn by AfroVibez"};
 const $=s=>document.querySelector(s);
 const $$=s=>document.querySelectorAll(s);
 function toast(message){const el=$("#toast");el.textContent=message;el.classList.add("show");clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>el.classList.remove("show"),3500)}
@@ -140,65 +139,6 @@ async function loadAnalytics(){
  renderAll();
 }
 
-async function renderReview(){
- if(currentRole!=="admin"){
-  $("#review-list").innerHTML='<div class="panel analytics-empty"><h2>Review access is restricted</h2><p>Only a provisioned studio administrator can review and approve submissions. Artist accounts cannot approve their own music.</p></div>';
-  $("#queue-count").textContent="Admin access required";return;
- }
- const {data,error}=await supabase.from("studio_tracks").select("*,studio_artists(stage_name)").eq("status","pending").order("submitted_at",{ascending:true});
- if(error){toast(error.message);return;}
- const list=data||[];$("#queue-count").textContent=list.length+" awaiting review";
- const cards=await Promise.all(list.map(async r=>{
-  let audioUrl="",artUrl="";
-  if(r.audio_path){const signed=await supabase.storage.from("studio-audio").createSignedUrl(r.audio_path,3600);if(!signed.error&&signed.data?.signedUrl)audioUrl=new URL(signed.data.signedUrl,SUPABASE_URL).href;}
-  if(r.artwork_path){const signed=await supabase.storage.from("studio-artwork").createSignedUrl(r.artwork_path,3600);if(!signed.error&&signed.data?.signedUrl)artUrl=new URL(signed.data.signedUrl,SUPABASE_URL).href;}
-  const canApprove=!!audioUrl&&!!artUrl;
-  const credits=[r.producers&&("Producer: "+r.producers),r.songwriters&&("Songwriter: "+r.songwriters),r.composers&&("Composer: "+r.composers)].filter(Boolean).join(" · ");
-  return '<article class="panel review-card" style="padding:20px;margin-bottom:14px">'+
-   '<div style="display:flex;gap:16px;align-items:flex-start">'+(artUrl?'<img src="'+escapeHtml(artUrl)+'" alt="Release artwork" style="width:112px;height:112px;object-fit:cover;border-radius:10px">':'<div class="cover">♫</div>')+
-   '<div style="min-width:0;flex:1"><h3>'+escapeHtml(r.title||"Untitled release")+'</h3><p>'+escapeHtml(r.studio_artists?.stage_name||"Artist")+' · '+escapeHtml(r.genre||"Genre missing")+'</p><small>Submitted '+new Date(r.submitted_at||r.created_at).toLocaleString()+'</small></div></div>'+
-   (audioUrl?'<div style="margin-top:14px"><audio controls preload="none" src="'+escapeHtml(audioUrl)+'" style="width:100%">Audio preview unavailable in this browser.</audio></div>':'<p class="validation-box">Audio preview unavailable. Approval is disabled until the file can be accessed.</p>')+
-   '<div class="review-metadata"><p><b>Language:</b> '+escapeHtml(r.language||"Missing")+' · <b>Release date:</b> '+escapeHtml(r.release_date||"Missing")+' · <b>Explicit:</b> '+escapeHtml(r.explicit_content||"Missing")+'</p><p><b>Credits:</b> '+escapeHtml(credits||"Missing")+'</p><p><b>Label:</b> '+escapeHtml(r.label_name||"Independent / not supplied")+' · <b>ISRC:</b> '+escapeHtml(r.isrc||"Not supplied")+' · <b>UPC:</b> '+escapeHtml(r.upc||"Not supplied")+'</p><p><b>Rights confirmed:</b> '+(r.rights_confirmed?"Yes":"No")+' · <b>Metadata confirmed:</b> '+(r.metadata_confirmed?"Yes":"No")+'</p></div>'+
-   '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button class="primary-button" data-approve="'+r.id+'" '+(canApprove?"":"disabled title=\"Media must be accessible before approval\"")+'>Approve & publish</button><button class="outline-button" data-reject="'+r.id+'">Decline release & notify artist</button></div></article>';
- }));
-  $("#review-list").innerHTML=cards.length?cards.join(""):'<div class="panel analytics-empty"><h2>No submissions awaiting review</h2><p>New artist submissions will appear here.</p></div>';
- const {data:approved}=await supabase.from("studio_tracks").select("id,title,studio_artists(stage_name)").eq("status","approved").order("created_at",{ascending:false}).limit(100);
- const {data:revoked}=await supabase.from("studio_tracks").select("id,title,studio_artists(stage_name)").eq("status","revoked").order("reviewed_at",{ascending:false}).limit(100);
- const approvedHtml=(approved||[]).map(r=>'<div class="panel" style="padding:14px;margin:10px 0;display:flex;justify-content:space-between;gap:12px;align-items:center"><span><b>'+escapeHtml(r.title||"Untitled")+'</b><br>'+escapeHtml(r.studio_artists?.stage_name||"Artist")+' · Public</span><button class="outline-button" data-revoke="'+r.id+'">Revoke publication</button></div>').join("");
- const revokedHtml=(revoked||[]).map(r=>'<div class="panel" style="padding:14px;margin:10px 0;display:flex;justify-content:space-between;gap:12px;align-items:center"><span><b>'+escapeHtml(r.title||"Untitled")+'</b><br>'+escapeHtml(r.studio_artists?.stage_name||"Artist")+' · Revoked</span><button class="outline-button" data-admin-restore="'+r.id+'">Return to review</button></div>').join("");
- $("#review-list").innerHTML+='<h2 style="margin-top:28px">Approved releases · administration</h2>'+(approvedHtml||'<p>No approved releases.</p>')+'<h2 style="margin-top:28px">Revoked releases · restoration</h2>'+(revokedHtml||'<p>No revoked releases.</p>');
-
-}
-$("#review-list").addEventListener("click",async e=>{
- const revoke=e.target.closest("[data-revoke]");
- if(revoke){const reason=prompt("Why are you revoking this approved release? The artist will receive this reason.");if(reason===null)return;
-  const {data,error}=await supabase.rpc("admin_revoke_approved_track",{p_track_id:revoke.dataset.revoke,p_reason:reason.trim()||null});if(error){toast(error.message);return;}if(!data){toast("The release could not be revoked.");return;}toast("Release revoked and artist notified.");renderReview();return;}
- const restore=e.target.closest("[data-admin-restore]");
- if(restore){if(!confirm("Return this release to the pending review queue? It will not be public until approved again."))return;
-  const {data,error}=await supabase.rpc("admin_restore_revoked_track",{p_track_id:restore.dataset.adminRestore});if(error){toast(error.message);return;}if(!data){toast("Could not restore this release.");return;}toast("Release returned to the review queue.");renderReview();}
-});
-async function renderArtists(){
- const host=$("#artist-grid"),invite=$("#invite-artist");
- if(invite)invite.hidden=currentRole!=="admin";
- if(!currentUser){host.innerHTML='<div class="panel analytics-empty"><h2>Sign in to view artists</h2><p>Artist profiles are available to authorised Studio accounts.</p></div>';return;}
- let artists=[];
- if(currentRole==="admin"){
-  const {data,error}=await supabase.from("studio_artists").select("id,stage_name,artist_type,country,city,bio,avatar_path,created_at").order("created_at",{ascending:false});
-  if(error){host.innerHTML='<div class="panel analytics-empty"><h2>Artist directory could not load</h2><p>'+escapeHtml(error.message)+'</p></div>';return;}
-  artists=data||[];
- }else if(currentArtist){artists=[currentArtist];}
- if(!artists.length){host.innerHTML='<div class="panel analytics-empty"><h2>No artist profiles yet</h2><p>Artist profiles will appear here after an artist completes setup.</p><button class="primary-button" data-page="artist-profile">Create artist profile</button></div>';return;}
- const cards=await Promise.all(artists.map(async artist=>{
-  let avatar="";
-  if(artist.avatar_path){const signed=await supabase.storage.from("studio-artwork").createSignedUrl(artist.avatar_path,3600);if(!signed.error)avatar=signed.data?.signedUrl||"";}
-  const initials=(artist.stage_name||"Artist").trim().split(/\s+/).slice(0,2).map(x=>x[0]||"").join("").toUpperCase();
-  const location=[artist.city,artist.country].filter(Boolean).join(", ");
-  const image=avatar?'<img class="artist-directory-avatar" src="'+escapeHtml(avatar)+'" alt="Artist profile photo">':'<div class="artist-directory-avatar artist-directory-initials">'+escapeHtml(initials)+'</div>';
-  const adminMeta=currentRole==="admin"?'<div class="artist-directory-id">Artist ID · '+escapeHtml(String(artist.id).slice(0,8))+'</div>':'<button class="outline-button" data-page="artist-profile">Edit my profile</button>';
-  return '<article class="panel artist-directory-card"><div class="artist-directory-head">'+image+'<div class="artist-directory-info"><h2>'+escapeHtml(artist.stage_name||"Unnamed artist")+'</h2><p>'+escapeHtml(artist.artist_type||"Artist")+'</p></div></div><div class="artist-directory-meta"><span>⌖ '+escapeHtml(location||"Location not added")+'</span><span>Joined '+(artist.created_at?new Date(artist.created_at).toLocaleDateString():"—")+'</span></div><p class="artist-directory-bio">'+escapeHtml((artist.bio||"No artist biography added yet.").slice(0,170))+'</p>'+adminMeta+'</article>';
- }));
- host.innerHTML=cards.join("");
-}
 function openModal(title,copy){$("#modal-title").textContent=title;$("#modal-copy").textContent=copy;$("#modal-backdrop").classList.add("show")}
 $("#modal-close").addEventListener("click",()=>$("#modal-backdrop").classList.remove("show"));$("#modal-ok").addEventListener("click",()=>$("#modal-backdrop").classList.remove("show"));$("#modal-backdrop").addEventListener("click",e=>{if(e.target.id==="modal-backdrop")e.currentTarget.classList.remove("show")});
 async function openNotifications(){
@@ -206,7 +146,7 @@ async function openNotifications(){
   const {data,error}=await supabase.from("studio_notifications").select("*").eq("user_id",currentUser.id).order("created_at",{ascending:false}).limit(20);
   if(error){toast("Notifications could not be loaded: "+error.message);return;}
   const items=data||[];
-  if(!items.length){openModal("No release updates yet","When an administrator approves or declines one of your releases, the update will appear here.");return;}
+  if(!items.length){openModal("No release updates yet","When the AfroVibez review team updates one of your releases, the notification will appear here.");return;}
   const lines=items.map(n=>(n.title||"Release update")+"\\n"+n.message+" · "+new Date(n.created_at).toLocaleString());
   const unread=items.filter(n=>!n.read_at).map(n=>n.id);
   if(unread.length){await supabase.from("studio_notifications").update({read_at:new Date().toISOString()}).in("id",unread);$("#notifications em").style.display="none";}
@@ -312,8 +252,8 @@ $("#art-file").addEventListener("change",()=>setFile($("#art-file"),$("#art-titl
 function addAuthUi(){const top=$(".top-actions");const button=document.createElement("button");button.className="outline-button";button.id="auth-action";button.textContent="Sign in";top.prepend(button);const style=document.createElement("style");style.textContent="#auth-panel{position:fixed;inset:0;background:#10182899;z-index:10000;display:none;align-items:center;justify-content:center;padding:20px}#auth-panel .auth-card{background:white;color:#172033;border-radius:18px;padding:28px;width:min(440px,100%);box-shadow:0 20px 70px #0003}#auth-panel input{width:100%;padding:12px;border:1px solid #d0d5dd;border-radius:9px;margin:7px 0 14px}#auth-panel button{margin:5px 8px 0 0}#auth-panel .auth-row{display:flex;gap:8px;flex-wrap:wrap}";document.head.append(style);const panel=document.createElement("div");panel.id="auth-panel";panel.innerHTML='<div class="auth-card"><h2 id="auth-heading">Artist sign in</h2><p id="auth-copy">Create an account to manage your music releases.</p><label>Email<input id="auth-email" type="email" autocomplete="email" required></label><label>Password<input id="auth-password" type="password" minlength="8" autocomplete="current-password" required></label><div class="auth-row"><button class="primary-button" id="auth-submit">Sign in</button><button class="outline-button" id="auth-toggle">Create account</button><button class="outline-button" id="auth-cancel">Cancel</button></div></div>';document.body.append(panel);$("#auth-action").addEventListener("click",()=>currentUser?signOut():showAuthDialog());$("#auth-cancel").addEventListener("click",()=>panel.style.display="none");$("#auth-toggle").addEventListener("click",()=>{const signup=$("#auth-submit").dataset.mode!=="signup";$("#auth-submit").dataset.mode=signup?"signup":"signin";$("#auth-submit").textContent=signup?"Create account":"Sign in";$("#auth-heading").textContent=signup?"Create your artist account":"Artist sign in";$("#auth-copy").textContent=signup?"Use your email and a password of at least 8 characters.":"Sign in to your AfroVibe Studio account."});$("#auth-submit").addEventListener("click",handleAuth)}
 function showAuthDialog(){if(!currentUser){$("#auth-panel").style.display="flex";$("#auth-submit").dataset.mode="signin";$("#auth-submit").textContent="Sign in"}}
 async function handleAuth(){if(!supabase){toast("Secure connection is unavailable. Please try again shortly.");return;}const email=$("#auth-email").value.trim();const password=$("#auth-password").value;if(!email||password.length<8){toast("Enter a valid email and a password of at least 8 characters.");return}const signup=$("#auth-submit").dataset.mode==="signup";$("#auth-submit").disabled=true;try{const result=signup?await supabase.auth.signUp({email,password,options:{data:{display_name:email.split("@")[0]},emailRedirectTo:"https://afrovibez-studio.vercel.app/"}}):await supabase.auth.signInWithPassword({email,password});if(result.error)throw result.error;if(signup&&!result.data.session){toast("Account created. Check your email to confirm it, then sign in.");$("#auth-panel").style.display="none"}else{$("#auth-panel").style.display="none";await loadAccount();toast(signup?"Artist account created.":"Welcome back.")}}catch(e){toast(e.message||"Authentication failed.")}finally{$("#auth-submit").disabled=false}}
-async function signOut(){if(!supabase){toast("Secure connection is unavailable.");return;}await supabase.auth.signOut();currentUser=null;currentArtist=null;currentRole="artist";releases=[];$("#auth-action").textContent="Sign in";renderAll();renderArtists();toast("Signed out.")}
-async function loadAccount(){const {data:{user}}=await supabase.auth.getUser();currentUser=user;if(!user){currentRole="artist";$("#auth-action").textContent="Sign in";return}$("#auth-action").textContent="Sign out";let {data:profile,error:profileError}=await supabase.from("studio_profiles").select("role").eq("id",user.id).maybeSingle();if(profileError)throw profileError;if(!profile){const seeded=await supabase.from("studio_profiles").upsert({id:user.id,display_name:user.email?.split("@")[0]||"Artist"},{onConflict:"id",ignoreDuplicates:true});if(seeded.error)throw seeded.error;const refreshed=await supabase.from("studio_profiles").select("role").eq("id",user.id).maybeSingle();if(refreshed.error)throw refreshed.error;profile=refreshed.data;}currentRole=profile?.role||"artist";const {data,error}=await supabase.from("studio_artists").select("*").eq("owner_user_id",user.id).maybeSingle();if(error)throw error;currentArtist=data;await renderArtistIdentity();renderArtists();await renderReview();if(data){await loadReleases();if(!releases.length)showPage("upload");$("#artist-name").value=data.stage_name||"";$("#profile-stage-name").value=data.stage_name||"";$("#profile-bio").value=data.bio||"";$("#profile-country").value=data.country||"";void loadCities(data.country||"",data.city||"");$("#profile-language").value=data.primary_language||"";$("#profile-artist-type").value=data.artist_type||"";$("#profile-city").value=data.city||"";$("#profile-contact").value=data.contact_email||"";$("#profile-legal-name").value=data.legal_name||"";$("#profile-website").value=data.website||"";$("#profile-instagram").value=data.instagram||"";$("#profile-tiktok").value=data.tiktok||"";$("#profile-youtube").value=data.youtube||"";$("#profile-facebook").value=data.facebook||"";$("#profile-music-link").value=data.music_link||"";$("#profile-management").value=data.management||"";$("#artist-name").value=data.stage_name||"";await loadOverview()}else{releases=[];renderAll();await loadOverview();showPage("artist-profile");toast("Welcome to AfroVibe Studio. Complete your artist profile before uploading music.");}}
+async function signOut(){if(!supabase){toast("Secure connection is unavailable.");return;}await supabase.auth.signOut();currentUser=null;currentArtist=null;releases=[];$("#auth-action").textContent="Sign in";renderAll();toast("Signed out.")}
+async function loadAccount(){const {data:{user}}=await supabase.auth.getUser();currentUser=user;if(!user){$("#auth-action").textContent="Sign in";return}$("#auth-action").textContent="Sign out";const {data,error}=await supabase.from("studio_artists").select("*").eq("owner_user_id",user.id).maybeSingle();if(error)throw error;currentArtist=data;await renderArtistIdentity();renderArtists();await if(data){await loadReleases();if(!releases.length)showPage("upload");$("#artist-name").value=data.stage_name||"";$("#profile-stage-name").value=data.stage_name||"";$("#profile-bio").value=data.bio||"";$("#profile-country").value=data.country||"";void loadCities(data.country||"",data.city||"");$("#profile-language").value=data.primary_language||"";$("#profile-artist-type").value=data.artist_type||"";$("#profile-city").value=data.city||"";$("#profile-contact").value=data.contact_email||"";$("#profile-legal-name").value=data.legal_name||"";$("#profile-website").value=data.website||"";$("#profile-instagram").value=data.instagram||"";$("#profile-tiktok").value=data.tiktok||"";$("#profile-youtube").value=data.youtube||"";$("#profile-facebook").value=data.facebook||"";$("#profile-music-link").value=data.music_link||"";$("#profile-management").value=data.management||"";$("#artist-name").value=data.stage_name||"";await loadOverview()}else{releases=[];renderAll();await loadOverview();showPage("artist-profile");toast("Welcome to AfroVibe Studio. Complete your artist profile before uploading music.");}}
 function showValidation(id,items){const box=$("#"+id);if(!box)return;if(!items.length){box.hidden=true;box.innerHTML="";return;}box.hidden=false;box.innerHTML='<strong>Please complete these required items:</strong><ul>'+items.map(x=>'<li>'+escapeHtml(x)+'</li>').join("")+'</ul>';}
 async function saveArtistProfile(){
  if(!supabase){toast("Studio backend is not connected. Refresh and sign in again.");return;}
@@ -388,7 +328,7 @@ async function submitRelease(asDraft){
   await loadReleases();showValidation("release-validation",[]);
   $("#save-draft").textContent=editingReleaseId?"Update draft":"Save draft";
   $("#submit-release").textContent=editingReleaseId?"Update and submit for review →":"Submit for review →";
-  toast(asDraft?"Draft saved. You can reopen it from My releases to continue.":"Release submitted for administrator review. It is not public until approved.");
+  toast(asDraft?"Draft saved. You can reopen it from My releases to continue.":"Release submitted to the AfroVibez review team. It will appear publicly after approval.");
   if(!asDraft){$("#audio-file").value="";$("#art-file").value="";$("#audio-title").textContent="Drop your audio file here";$("#art-title").textContent="Upload your own cover artwork";$("#track-title").value="";$("#genre").value="";$("#language").value="";$("#release-date").value="";$("#explicit").value="";$("#featured-artists").value="";$("#producers").value="";$("#songwriters").value="";$("#composers").value="";$("#label-name").value="";$("#isrc").value="";$("#upc").value="";$("#lyrics").value="";$("#description").value="";$("#allow-downloads").checked=true;$("#allow-downloads").disabled=false;$("#rights-check").checked=false;$("#metadata-check").checked=false;$("#save-draft").textContent="Save draft";$("#submit-release").textContent="Submit for review →";editingReleaseId=null;showPage("releases");}
  }catch(e){if(audioPath)await supabase.storage.from("studio-audio").remove([audioPath]);if(artPath)await supabase.storage.from("studio-artwork").remove([artPath]);toast(e.message||"Release could not be saved. Please correct the details and retry.");}
  finally{button.disabled=false;button.textContent=originalText;}
@@ -417,7 +357,7 @@ async function boot(){
  addAuthUi();
  try{await loadSupabaseLibrary();supabase=createSupabaseClient(SUPABASE_URL,SUPABASE_ANON_KEY);}
  catch(e){toast(e.message||"Secure connection unavailable. Navigation is still available.");return;}
- supabase.auth.onAuthStateChange((_event,session)=>{currentUser=session?.user||null;$("#auth-action").textContent=currentUser?"Sign out":"Sign in";if(currentUser)queueMicrotask(()=>loadAccount().catch(e=>toast(e.message)));else{currentArtist=null;currentRole="artist";releases=[];void renderArtistIdentity();renderAll();renderArtists();renderReview()}});
+ supabase.auth.onAuthStateChange((_event,session)=>{currentUser=session?.user||null;$("#auth-action").textContent=currentUser?"Sign out":"Sign in";if(currentUser)queueMicrotask(()=>loadAccount().catch(e=>toast(e.message)));else{currentArtist=null;currentRole="artist";releases=[];void renderArtistIdentity();renderAll()}});
  try{await loadAccount()}catch(e){toast(e.message||"Could not load your Studio account.")}
 }
-$("#review-list").addEventListener("click",async e=>{const approve=e.target.closest("[data-approve]");const reject=e.target.closest("[data-reject]");const id=approve?.dataset.approve||reject?.dataset.reject;if(!id||currentRole!=="admin")return;const isApprove=!!approve;const note=isApprove?"":(window.prompt("Reason for declining this release (required):")||"");if(!isApprove&&!note.trim())return;const update={status:isApprove?"approved":"rejected",reviewed_at:new Date().toISOString(),reviewed_by:currentUser.id,review_note:isApprove?null:note,approved_at:isApprove?new Date().toISOString():null};const {error}=await supabase.from("studio_tracks").update(update).eq("id",id);if(error){toast(error.message);return}toast(isApprove?"Release approved and artist notified.":"Release declined and artist notified.");await renderReview()});renderAll();renderArtists();renderReview();$("#refresh-analytics")?.addEventListener("click",()=>loadAnalytics());boot().catch(e=>toast(e.message||"Studio could not start. Please refresh the page."));
+renderAll();$("#refresh-analytics")?.addEventListener("click",()=>loadAnalytics());boot().catch(e=>toast(e.message||"Studio could not start. Please refresh the page."));
