@@ -76,6 +76,8 @@ set release_id = m.release_id, track_number = 1
 from studio_legacy_release_map m
 where t.id = m.track_id;
 
+alter table public.studio_tracks alter column release_id set not null;
+
 alter table public.studio_releases enable row level security;
 grant select, insert, update on public.studio_releases to authenticated;
 revoke all on public.studio_releases from anon;
@@ -149,6 +151,32 @@ alter table public.studio_tracks
   add constraint studio_tracks_track_number_positive
   check (track_number is not null and track_number > 0);
 
+
+
+create or replace function public.enforce_studio_release_requirements()
+returns trigger
+language plpgsql
+set search_path to 'public', 'pg_temp'
+as $function$
+declare ar record; missing text[]:=array[]::text[];
+begin
+ if new.status not in ('pending','approved') then return new; end if;
+ select * into ar from public.studio_artists where id=new.artist_id;
+ if not found then raise exception 'Artist profile required'; end if;
+ if nullif(trim(ar.stage_name),'') is null then missing:=array_append(missing,'stage name'); end if;
+ if nullif(trim(ar.artist_type),'') is null then missing:=array_append(missing,'artist type'); end if;
+ if nullif(trim(ar.country),'') is null or nullif(trim(ar.city),'') is null then missing:=array_append(missing,'artist location'); end if;
+ if nullif(trim(ar.bio),'') is null or nullif(trim(ar.avatar_path),'') is null or nullif(trim(ar.contact_email),'') is null or ar.profile_consent is not true then missing:=array_append(missing,'complete artist profile and consent'); end if;
+ if nullif(trim(new.title),'') is null or nullif(trim(new.genre),'') is null then missing:=array_append(missing,'track title and genre'); end if;
+ if new.release_type not in ('Single','EP','Album','Mixtape','Compilation') then missing:=array_append(missing,'valid release type'); end if;
+ if nullif(trim(new.language),'') is null or new.release_date is null or nullif(trim(new.explicit_content),'') is null then missing:=array_append(missing,'language, date and explicit classification'); end if;
+ if nullif(trim(new.audio_path),'') is null or nullif(trim(new.artwork_path),'') is null then missing:=array_append(missing,'audio and artwork'); end if;
+ if nullif(trim(new.producers),'') is null and nullif(trim(new.songwriters),'') is null and nullif(trim(new.composers),'') is null then missing:=array_append(missing,'one production/songwriting/composer credit'); end if;
+ if new.rights_confirmed is not true or new.metadata_confirmed is not true then missing:=array_append(missing,'rights and metadata confirmations'); end if;
+ if cardinality(missing)>0 then raise exception 'Cannot submit: %',array_to_string(missing,', '); end if;
+ if new.status='pending' and new.submitted_at is null then new.submitted_at=now(); end if;
+ return new;
+end $function$;
 
 create or replace function public.admin_review_studio_release(
   p_release_id uuid, p_status text, p_review_note text default null
