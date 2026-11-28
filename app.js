@@ -29,7 +29,7 @@ async function renderArtistIdentity(){
  const mini=$("#profile-menu");if(mini){const copy=mini.querySelector("span:nth-child(2)");if(copy){copy.querySelector("b").textContent=name;copy.querySelector("small").textContent=currentArtist?"Artist profile":"Profile setup";}}
 }
 
-function showPage(name){const page=document.getElementById("page-"+name);if(!page)return;$$(".page").forEach(p=>p.classList.remove("active-page"));page.classList.add("active-page");$$(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.page===name));$("#crumb-current").textContent=({overview:"Overview",releases:"My releases",upload:"Upload music","artist-profile":"Artist profile",analytics:"Analytics"})[name];$("#sidebar").classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="overview")loadOverview();if(name==="releases")loadReleases();if(name==="analytics")loadAnalytics();}
+function showPage(name){const page=document.getElementById("page-"+name);if(!page)return;$$(".page").forEach(p=>p.classList.remove("active-page"));page.classList.add("active-page");$$(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.page===name));$("#crumb-current").textContent=({overview:"Overview",releases:"My releases",upload:"Upload music","artist-profile":"Artist profile",analytics:"Analytics"})[name];$("#sidebar").classList.remove("open");window.scrollTo({top:0,behavior:"smooth"});if(name==="overview")loadOverview();if(name==="releases")loadReleases();if(name==="analytics")loadAnalytics();if(name==="boost"){populateBoostTracks();loadBoostRequests();}}
 $$("[data-page]").forEach(b=>b.addEventListener("click",()=>showPage(b.dataset.page)));
 $("#mobile-menu").addEventListener("click",()=>$("#sidebar").classList.toggle("open"));
 function localToday(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
@@ -117,9 +117,50 @@ $("#all-releases-table").addEventListener("click",e=>{
 });
 
 $('#all-releases-table').addEventListener('click',async e=>{const del=e.target.closest('[data-delete]');if(!del)return;const row=releases.find(x=>x.id===del.dataset.delete);if(!row)return;const confirmed=window.confirm('PERMANENTLY DELETE THIS SONG?\\n\\nThis cannot be undone. The release and its uploaded audio/artwork will be removed from your artist account and AfroVibez. You will not be able to restore or download it from Studio. To release it again, you must upload it again as a new release.\\n\\nContinue?');if(!confirmed)return;del.disabled=true;const {data,error}=await supabase.rpc('artist_delete_studio_track',{p_track_id:row.id});if(error){del.disabled=false;toast(error.message);return;}if(!data){del.disabled=false;toast('This song could not be deleted.');return;}const cleanup=[];if(row.audio_path)cleanup.push(supabase.storage.from('studio-audio').remove([row.audio_path]));if(row.artwork_path)cleanup.push(supabase.storage.from('studio-artwork').remove([row.artwork_path]));const cleanupResults=await Promise.all(cleanup);const cleanupFailed=cleanupResults.some(result=>result.error);await loadReleases();toast(cleanupFailed?'Song deleted from your account. Some stored media cleanup needs support attention.':'Song permanently deleted. To release it again, upload it again as a new release.');});
-async function loadReleases(){if(!currentArtist){releases=[];renderAll();return}const {data,error}=await supabase.from("studio_tracks").select("*,studio_artists(stage_name)").eq("artist_id",currentArtist.id).neq("status","deleted").order("created_at",{ascending:false});if(error){toast(error.message);return}releases=data||[];renderAll();await checkReviewNotifications();}
+async function loadReleases(){if(!currentArtist){releases=[];renderAll();return}const {data,error}=await supabase.from("studio_tracks").select("*,studio_artists(stage_name)").eq("artist_id",currentArtist.id).neq("status","deleted").order("created_at",{ascending:false});if(error){toast(error.message);return}releases=data||[];renderAll();populateBoostTracks();await checkReviewNotifications();}
 
 
+
+function populateBoostTracks(){
+ const select=$("#boost-track");if(!select)return;
+ const previous=select.value;
+ const live=releases.filter(r=>r.status==="approved"&&(!r.release_date||r.release_date<=localToday()));
+ select.innerHTML='<option value="">Choose one of your live songs</option>'+live.map(r=>'<option value="'+escapeHtml(r.id)+'">'+escapeHtml(r.title||"Untitled release")+'</option>').join("");
+ if(live.some(r=>r.id===previous))select.value=previous;
+ if(!live.length)select.innerHTML='<option value="">No approved live songs available yet</option>';
+}
+function boostMoney(minor,currency){
+ if(minor==null)return "Quote not set yet";
+ try{return new Intl.NumberFormat(undefined,{style:"currency",currency:currency||"NGN"}).format(Number(minor)/100)}catch{return (currency||"NGN")+" "+(Number(minor)/100).toFixed(2)}
+}
+async function loadBoostRequests(){
+ const host=$("#boost-request-list");if(!host)return;
+ if(!currentUser||!currentArtist){host.innerHTML='<p class="dashboard-empty">Sign in and complete your artist profile to view boost requests.</p>';return;}
+ host.innerHTML='<p class="dashboard-empty">Loading your requests…</p>';
+ const {data,error}=await supabase.from("studio_promotion_requests").select("id,track_id,request_note,status,admin_price_minor,currency,admin_note,requested_at,updated_at").eq("artist_id",currentArtist.id).order("requested_at",{ascending:false}).limit(100);
+ if(error){host.innerHTML='<p class="dashboard-empty">Your boost requests could not be loaded: '+escapeHtml(error.message)+'</p>';return;}
+ if(!data?.length){host.innerHTML='<p class="dashboard-empty">You have not requested a boost yet. Your submitted requests will appear here.</p>';return;}
+ const statusLabel={requested:"Awaiting Management review",priced:"Quote ready",approved:"Approved by Management",declined:"Declined",completed:"Completed",cancelled:"Cancelled"};
+ host.innerHTML=data.map(item=>{
+  const track=releases.find(r=>r.id===item.track_id);
+  const detail=String(item.request_note||"").split("\\n").map(escapeHtml).join("<br>");
+  return '<article class="panel" style="padding:16px;margin:12px 0"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><strong>'+escapeHtml(track?.title||"Your song")+'</strong><span class="status '+(item.status==="completed"||item.status==="approved"?"live":item.status==="declined"?"rejected":"review")+'">'+escapeHtml(statusLabel[item.status]||item.status)+'</span></div><p style="margin:10px 0 6px"><b>Management quote:</b> '+escapeHtml(boostMoney(item.admin_price_minor,item.currency))+'</p><div class="field-help">'+detail+'</div>'+(item.admin_note?'<p class="field-help" style="margin-top:10px"><b>Management note:</b> '+escapeHtml(item.admin_note)+'</p>':"")+'<small class="field-help">Requested '+(item.requested_at?new Date(item.requested_at).toLocaleString():"—")+'</small></article>';
+ }).join("");
+}
+$("#boost-request-form")?.addEventListener("submit",async event=>{
+ event.preventDefault();
+ if(!currentUser||!currentArtist){showAuthDialog();toast("Sign in and complete your artist profile first.");return;}
+ const trackId=$("#boost-track").value,track=releases.find(r=>r.id===trackId);
+ if(!track||track.status!=="approved"){toast("Choose one of your approved live songs.");return;}
+ const country=$("#boost-country").value.trim(),genre=$("#boost-genre").value.trim(),duration=Number($("#boost-duration").value),goals=$("#boost-goals").value.trim();
+ if(!country||![7,14,30].includes(duration)){toast("Complete the required campaign details.");return;}
+ const requestNote=["Campaign type: Song Boost","Target country: "+country,"Audience genre: "+(genre||track.genre||"Open to recommendation"),"Requested duration: "+duration+" days","Campaign goals: "+(goals||"Not specified")].join("\\n");
+ const button=$("#submit-boost-request"),label=button.textContent;button.disabled=true;button.textContent="Submitting request…";
+ const {error}=await supabase.from("studio_promotion_requests").insert({artist_id:currentArtist.id,track_id:track.id,request_note:requestNote,currency:"NGN"});
+ button.disabled=false;button.textContent=label;
+ if(error){toast("Your boost request could not be submitted: "+error.message);return;}
+ $("#boost-request-form").reset();populateBoostTracks();toast("Boost quote request sent to AfroVibez Management.");await loadBoostRequests();
+});
 async function loadAnalytics(){
  const host=$("#analytics-content");if(!host)return;
  if(!currentUser||!currentArtist){host.innerHTML='<div class="panel analytics-empty"><h2>Sign in to view your song stats</h2><p>Song analytics are private to the artist account that owns each release.</p></div>';return;}
