@@ -17,7 +17,7 @@ create table if not exists public.studio_releases (
   description text,
   label_name text,
   upc text,
-  status text not null default 'draft' check (status in ('draft','pending','approved','rejected')),
+  status text not null default 'draft' check (status in ('draft','pending','approved','rejected','revoked','deleted')),
   review_note text,
   submitted_at timestamptz,
   reviewed_at timestamptz,
@@ -80,6 +80,8 @@ alter table public.studio_releases enable row level security;
 grant select, insert, update on public.studio_releases to authenticated;
 revoke all on public.studio_releases from anon;
 grant select (id, artist_id, title, release_type, genre, language, artwork_path, release_date, status, approved_at) on public.studio_releases to anon;
+revoke all on public.studio_releases from anon;
+grant select (id, artist_id, title, release_type, genre, language, artwork_path, release_date, status, approved_at) on public.studio_releases to anon;
 
 drop policy if exists "artists and admins read permitted grouped releases" on public.studio_releases;
 create policy "artists and admins read permitted grouped releases"
@@ -98,12 +100,7 @@ using (
 drop policy if exists "public can read approved grouped releases" on public.studio_releases;
 create policy "public can read approved grouped releases"
 on public.studio_releases for select to anon
-using (
-  exists (
-    select 1 from public.studio_tracks t
-    where t.release_id = studio_releases.id and t.status = 'approved'
-  )
-);
+using (status = 'approved');
 
 drop policy if exists "artists create own grouped releases" on public.studio_releases;
 create policy "artists create own grouped releases"
@@ -150,6 +147,28 @@ alter table public.studio_tracks
   drop constraint if exists studio_tracks_track_number_positive;
 alter table public.studio_tracks
   add constraint studio_tracks_track_number_positive
-  check (track_number is null or track_number > 0);
+  check (track_number is not null and track_number > 0);
+
+
+create or replace function public.admin_review_studio_release(
+  p_release_id uuid, p_status text, p_review_note text default null
+) returns jsonb
+language plpgsql security definer set search_path = public, private
+as $function$
+declare r public.studio_releases%rowtype; changed_count integer;
+begin
+  if not private.is_studio_admin() then raise exception 'Administrator access required'; end if;
+  if p_status not in ('approved','rejected') then raise exception 'Review status must be approved or rejected'; end if;
+  select * into r from public.studio_releases where id=p_release_id for update;
+  if not found then raise exception 'Release not found'; end if;
+  if r.status not in ('pending','rejected') then raise exception 'Only pending or previously rejected releases can be reviewed'; end if;
+  update public.studio_releases set status=p_status, review_note=nullif(btrim(p_review_note),''), reviewed_at=now(), reviewed_by=auth.uid(), approved_at=case when p_status='approved' then now() else null end, updated_at=now() where id=p_release_id;
+  update public.studio_tracks set status=p_status, review_note=nullif(btrim(p_review_note),''), reviewed_at=now(), reviewed_by=auth.uid(), approved_at=case when p_status='approved' then now() else null end, updated_at=now() where release_id=p_release_id;
+  get diagnostics changed_count = row_count;
+  if changed_count=0 then raise exception 'This release has no tracks to review'; end if;
+  return jsonb_build_object('release_id',p_release_id,'status',p_status,'tracks_updated',changed_count);
+end $function$;
+revoke all on function public.admin_review_studio_release(uuid,text,text) from public, anon;
+grant execute on function public.admin_review_studio_release(uuid,text,text) to authenticated;
 
 commit;
