@@ -129,7 +129,7 @@ $("#all-releases-table").addEventListener("click",e=>{
  if(grouped){
   const rel=groupedReleases.find(x=>x.id===grouped.dataset.detailRelease);if(!rel)return;
   const ordered=(rel.tracks||[]).slice().sort((a,b)=>(a.track_number||0)-(b.track_number||0));
-  const lines=["Format: "+rel.release_type,"Status: "+releaseStatusLabel(rel),"Track count: "+ordered.length,"Genre: "+(rel.genre||"Not supplied"),"Language: "+(rel.language||"Not supplied"),"Release date: "+(rel.release_date||"Not supplied"),"Label: "+(rel.label_name||"Not supplied"),"UPC/EAN: "+(rel.upc||"Not supplied"),"Tracklist:",...ordered.map((t,i)=>(i+1)+". "+(t.title||"Untitled track"))];
+  const lines=["Format: "+rel.release_type,"Status: "+releaseStatusLabel(rel),"Track count: "+ordered.length,"Genre: "+(rel.genre||"Not supplied"),"Language: "+(rel.language||"Not supplied"),"Release date: "+(rel.release_date||"Not supplied"),"Label: "+(rel.label_name||"Not supplied"),"UPC/EAN: "+(rel.upc||"Not supplied"),"Tracklist:",...ordered.map((t,i)=>(i+1)+". "+(t.title||"Untitled track")+" — "+(t.primary_artist_name||rel.studio_artists?.stage_name||"Artist")+(t.duration_seconds?" ("+Math.floor(t.duration_seconds/60)+":"+String(t.duration_seconds%60).padStart(2,"0")+")":""))];
   if(rel.review_note)lines.push("Management note: "+rel.review_note);
   openModal(rel.title||"Release details",lines.join("\\n"));if(rel.status==="draft")addDraftDeleteAction("release",rel.id);else if(rel.status==="approved"&&(!rel.release_date||rel.release_date<=localToday()))ordered.filter(t=>t.status==="approved"&&(!t.release_date||t.release_date<=localToday())).forEach(t=>addLiveRemoveAction(t.id,t.title));return;
  }
@@ -145,7 +145,7 @@ async function loadReleases(){
  if(!currentArtist){releases=[];groupedReleases=[];renderAll();return}
  const [trackResult,releaseResult]=await Promise.all([
   supabase.from("studio_tracks").select("*,studio_artists(stage_name)").eq("artist_id",currentArtist.id).neq("status","deleted").order("created_at",{ascending:false}),
-  supabase.from("studio_releases").select("*,studio_artists(stage_name),studio_tracks(id,title,track_number,status,release_type,genre,audio_path,artwork_path,release_date,created_at)").eq("artist_id",currentArtist.id).neq("status","deleted").order("created_at",{ascending:false})
+  supabase.from("studio_releases").select("*,studio_artists(stage_name),studio_tracks(id,title,primary_artist_name,track_number,duration_seconds,status,release_type,genre,audio_path,artwork_path,release_date,created_at)").eq("artist_id",currentArtist.id).neq("status","deleted").order("created_at",{ascending:false})
  ]);
  if(trackResult.error){toast(trackResult.error.message);return}
  releases=trackResult.data||[];
@@ -495,7 +495,7 @@ function renderSelectedTrackTitles(){
  const sharedGenre=$("#genre").value||"",sharedExplicit=$("#explicit").value||"";
  host.innerHTML=files.length?'<div class="multi-track-heading"><b>Tracklist & individual song details</b><small>All selected songs are uploaded together as one '+escapeHtml(type)+'. Use the ↑/↓ controls beside each song to set the final track order. All songs are submitted together. Each song keeps its own title, credits and ISRC.</small></div>'+files.map((file,index)=>{
   const base=escapeHtml(file.name.replace(/\.[^.]+$/,""));
-  return '<article class="multi-track-card" data-track-row="'+index+'"><div class="multi-track-card-head"><span class="track-number">'+String(index+1).padStart(2,"0")+'</span><div class="multi-track-name"><input type="text" data-track-title="'+index+'" value="'+base+'" aria-label="Track '+(index+1)+' title" required><small>'+escapeHtml(file.name)+' · '+(file.size/1024/1024).toFixed(1)+' MB</small></div><div class="track-order-controls"><button type="button" data-track-move="up" aria-label="Move track '+(index+1)+' up" '+(index===0?'disabled':'')+'>↑</button><button type="button" data-track-move="down" aria-label="Move track '+(index+1)+' down" '+(index===files.length-1?'disabled':'')+'>↓</button></div></div><div class="multi-track-fields"><label><span>Genre</span><input data-track-genre placeholder="Use release default: '+escapeHtml(sharedGenre||"choose above")+'"></label><label><span>Explicit content</span><select data-track-explicit><option value="">Use release default: '+escapeHtml(sharedExplicit||"choose above")+'</option><option value="Clean">Clean</option><option value="Explicit">Explicit</option><option value="Instrumental">Instrumental</option></select></label><label><span>Featured artists</span><input data-track-featured placeholder="Use release credits or enter names"></label><label><span>Producer(s)</span><input data-track-producers placeholder="Use release credits or enter names"></label><label><span>Songwriter(s)</span><input data-track-songwriters placeholder="Use release credits or enter names"></label><label><span>Composer(s)</span><input data-track-composers placeholder="Use release credits or enter names"></label><label><span>Track ISRC</span><input data-track-isrc placeholder="Unique ISRC for this song"></label><label class="track-lyrics-field"><span>Lyrics (optional)</span><textarea data-track-lyrics rows="2" placeholder="Lyrics for this song"></textarea></label></div></article>';
+  return '<article class="multi-track-card" data-track-row="'+index+'"><div class="multi-track-card-head"><span class="track-number">'+String(index+1).padStart(2,"0")+'</span><div class="multi-track-name"><input type="text" data-track-title="'+index+'" value="'+base+'" aria-label="Track '+(index+1)+' title" required><small>'+escapeHtml(file.name)+' · '+(file.size/1024/1024).toFixed(1)+' MB</small></div><div class="track-order-controls"><button type="button" data-track-move="up" aria-label="Move track '+(index+1)+' up" '+(index===0?'disabled':'')+'>↑</button><button type="button" data-track-move="down" aria-label="Move track '+(index+1)+' down" '+(index===files.length-1?'disabled':'')+'>↓</button></div></div><div class="multi-track-fields"><label><span>Primary artist</span><input data-track-primary-artist value="'+escapeHtml(currentArtist?.stage_name||"")+'" placeholder="Artist performing this song" required></label><label><span>Genre</span><input data-track-genre placeholder="Use release default: '+escapeHtml(sharedGenre||"choose above")+'"></label><label><span>Explicit content</span><select data-track-explicit><option value="">Use release default: '+escapeHtml(sharedExplicit||"choose above")+'</option><option value="Clean">Clean</option><option value="Explicit">Explicit</option><option value="Instrumental">Instrumental</option></select></label><label><span>Featured artists</span><input data-track-featured placeholder="Use release credits or enter names"></label><label><span>Producer(s)</span><input data-track-producers placeholder="Use release credits or enter names"></label><label><span>Songwriter(s)</span><input data-track-songwriters placeholder="Use release credits or enter names"></label><label><span>Composer(s)</span><input data-track-composers placeholder="Use release credits or enter names"></label><label><span>Track ISRC</span><input data-track-isrc placeholder="Unique ISRC for this song"></label><label class="track-lyrics-field"><span>Lyrics (optional)</span><textarea data-track-lyrics rows="2" placeholder="Lyrics for this song"></textarea></label></div></article>';
  }).join(""):'<p class="field-help">Choose all audio files for this '+escapeHtml(type)+' in one selection. The tracklist will appear here for ordering and individual song details.</p>';
 }
 function syncTrackOrderFromCards(){
@@ -539,6 +539,14 @@ $("#audio-file").addEventListener("change",()=>{
  $("#audio-subtitle").textContent=files.length?"Review the track order and titles below.":"MP3, WAV, FLAC, AIFF, M4A, AAC or OGG";
  renderSelectedTrackTitles();
 });
+async function getAudioDurationSeconds(file){
+ if(!file)return null;
+ return new Promise(resolve=>{
+  const audio=document.createElement("audio"),url=URL.createObjectURL(file);
+  const finish=value=>{URL.revokeObjectURL(url);resolve(Number.isFinite(value)&&value>0?Math.round(value):null);};
+  audio.preload="metadata";audio.onloadedmetadata=()=>finish(audio.duration);audio.onerror=()=>finish(null);audio.src=url;
+ });
+}
 async function submitRelease(asDraft){
  if(!currentUser){showAuthDialog();toast("Sign in to save or submit a release.");return;}
  if(!currentArtist){showPage("artist-profile");toast("Complete and save your artist profile first.");return;}
@@ -548,18 +556,23 @@ async function submitRelease(asDraft){
  const trackRows=Array.from($("#multi-track-list [data-track-row]")||[]);
  const trackMeta=type==="Single"?[{title:releaseTitle,genre,explicit_content:explicit,featured_artists:$("#featured-artists").value.trim(),producers:$("#producers").value.trim(),songwriters:$("#songwriters").value.trim(),composers:$("#composers").value.trim(),isrc:$("#isrc").value.trim(),lyrics:$("#lyrics").value.trim()}]:trackRows.map(row=>{
   const value=key=>row.querySelector("[data-track-"+key+"]")?.value.trim()||"";
-  return {title:value("title"),genre:value("genre")||genre,explicit_content:value("explicit")||explicit,featured_artists:value("featured")||$("#featured-artists").value.trim(),producers:value("producers")||$("#producers").value.trim(),songwriters:value("songwriters")||$("#songwriters").value.trim(),composers:value("composers")||$("#composers").value.trim(),isrc:value("isrc"),lyrics:value("lyrics")};
+  return {title:value("title"),primary_artist_name:value("primary-artist")||currentArtist?.stage_name||"",genre:value("genre")||genre,explicit_content:value("explicit")||explicit,featured_artists:value("featured")||$("#featured-artists").value.trim(),producers:value("producers")||$("#producers").value.trim(),songwriters:value("songwriters")||$("#songwriters").value.trim(),composers:value("composers")||$("#composers").value.trim(),isrc:value("isrc"),lyrics:value("lyrics")};
  });
  const trackTitles=trackMeta.map(track=>track.title);
+ const durationSeconds=await Promise.all(files.map(file=>getAudioDurationSeconds(file)));
  const effectiveFiles=files.length?files:(existingTrack?[null]:[]);
  const missing=[];
  if(!asDraft){
   if(!currentArtist.stage_name||!currentArtist.artist_type||!currentArtist.country||!currentArtist.city||!currentArtist.bio||!currentArtist.avatar_path||!currentArtist.contact_email)missing.push("Complete all required artist profile details first.");
   if(!releaseTitle)missing.push("Release title");
   if(!genre)missing.push("Release genre");if(!type)missing.push("Release type");if(!language)missing.push("Language");if(!releaseDate)missing.push("Release date");
-  if(type==="Single"&&effectiveFiles.length!==1&&!existingTrack)missing.push("Upload one audio file for a Single.");
-  if(asDraft&&type!=="Single")missing.push("Multi-track drafts are not available yet. Submit the complete tracklist when it is ready.");
-  if(type!=="Single"&&files.length<2)missing.push("Choose at least two audio files for an EP, Album, Mixtape or Compilation.");
+  const releaseTrackCount=effectiveFiles.length;
+  if(type==="Single"&&releaseTrackCount!==1)missing.push("A Single must contain exactly one audio file.");
+  if(type==="EP"&&(releaseTrackCount<2||releaseTrackCount>6))missing.push("An EP must contain between 2 and 6 tracks.");
+  if(type==="Album"&&releaseTrackCount<7)missing.push("An Album must contain at least 7 tracks.");
+  if(type==="Mixtape"&&releaseTrackCount<2)missing.push("A Mixtape must contain at least 2 tracks.");
+  if(type==="Compilation"&&releaseTrackCount<2)missing.push("A Compilation must contain at least 2 tracks.");
+  if(type==="Compilation"&&new Set(trackMeta.map(t=>t.primary_artist_name.toLowerCase())).size<2)missing.push("A Compilation must include at least two different primary artists.");
   if(trackTitles.some(x=>!x))missing.push("Every track needs a title.");
   trackMeta.forEach((track,index)=>{if(!track.genre)missing.push("Genre for track "+(index+1));if(!track.explicit_content)missing.push("Explicit-content classification for track "+(index+1));if(!track.producers&&!track.songwriters&&!track.composers)missing.push("At least one producer, songwriter or composer credit for track "+(index+1));});
   if(!artwork&&!existingTrack?.artwork_path)missing.push("Cover artwork");
@@ -575,7 +588,7 @@ async function submitRelease(asDraft){
  try{
   let artworkPath=existingTrack?.artwork_path||null;
   if(artwork){const safe=artwork.name.replace(/[^a-zA-Z0-9._-]/g,"_"),path=currentArtist.id+"/"+crypto.randomUUID()+"-"+safe;const up=await supabase.storage.from("studio-artwork").upload(path,artwork,{upsert:false});if(up.error)throw up.error;artworkPath=path;uploadedArtwork.push(path);}
-  const parentPayload={artist_id:currentArtist.id,title:releaseTitle,release_type:type,genre,language,artwork_path:artworkPath,release_date:releaseDate||null,description:$("#description").value.trim()||null,label_name:$("#label-name").value.trim()||null,upc:$("#upc").value.trim()||null,status:asDraft?"draft":"pending",submitted_at:asDraft?null:new Date().toISOString()};
+  const parentPayload={artist_id:currentArtist.id,title:releaseTitle,release_type:type,genre,language,artwork_path:artworkPath,release_date:releaseDate||null,description:$("#description").value.trim()||null,label_name:$("#label-name").value.trim()||null,upc:$("#upc").value.trim()||null,status:"draft",submitted_at:null};
   if(existingTrack?.release_id){
    const {data:parent,error}=await supabase.from("studio_releases").update(parentPayload).eq("id",existingTrack.release_id).select().single();if(error)throw error;parentId=parent.id;
   }else{
@@ -586,12 +599,16 @@ async function submitRelease(asDraft){
    const file=effectiveFiles[i];let audioPath=existingTrack?.audio_path||null;
    if(file){const safe=file.name.replace(/[^a-zA-Z0-9._-]/g,"_"),path=currentArtist.id+"/"+crypto.randomUUID()+"-"+safe;const up=await supabase.storage.from("studio-audio").upload(path,file,{upsert:false});if(up.error)throw up.error;audioPath=path;uploadedAudio.push(path);}
    const track=trackMeta[i]||{};
-   childRows.push({artist_id:currentArtist.id,release_id:parentId,track_number:i+1,title:track.title||releaseTitle,genre:track.genre||genre,release_type:type,language,featured_artists:track.featured_artists||null,producers:track.producers||null,songwriters:track.songwriters||null,composers:track.composers||null,label_name:$("#label-name").value.trim()||null,release_date:releaseDate||null,explicit_content:track.explicit_content||null,isrc:track.isrc||null,upc:$("#upc").value.trim()||null,lyrics:track.lyrics||null,description:$("#description").value.trim()||null,audio_path:audioPath,artwork_path:artworkPath,audio_filename:file?.name||existingTrack?.audio_filename||null,allow_downloads:$("#allow-downloads").checked,rights_confirmed:!asDraft&&$("#rights-check").checked,metadata_confirmed:!asDraft&&$("#metadata-check").checked,rights_confirmed_at:!asDraft?new Date().toISOString():null,metadata_confirmed_at:!asDraft?new Date().toISOString():null,status:asDraft?"draft":"pending",submitted_at:asDraft?null:new Date().toISOString()});
+   childRows.push({artist_id:currentArtist.id,release_id:parentId,track_number:i+1,title:track.title||releaseTitle,primary_artist_name:track.primary_artist_name||currentArtist.stage_name,genre:track.genre||genre,release_type:type,language,duration_seconds:durationSeconds[i]||existingTrack?.duration_seconds||null,featured_artists:track.featured_artists||null,producers:track.producers||null,songwriters:track.songwriters||null,composers:track.composers||null,label_name:$("#label-name").value.trim()||null,release_date:releaseDate||null,explicit_content:track.explicit_content||null,isrc:track.isrc||null,upc:$("#upc").value.trim()||null,lyrics:track.lyrics||null,description:$("#description").value.trim()||null,audio_path:audioPath,artwork_path:artworkPath,audio_filename:file?.name||existingTrack?.audio_filename||null,allow_downloads:$("#allow-downloads").checked,rights_confirmed:!asDraft&&$("#rights-check").checked,metadata_confirmed:!asDraft&&$("#metadata-check").checked,rights_confirmed_at:!asDraft?new Date().toISOString():null,metadata_confirmed_at:!asDraft?new Date().toISOString():null,status:asDraft?"draft":"pending",submitted_at:asDraft?null:new Date().toISOString()});
   }
   if(existingTrack){
    const row=childRows[0];const {error}=await supabase.from("studio_tracks").update(row).eq("id",existingTrack.id);if(error)throw error;
   }else{
    const {error}=await supabase.from("studio_tracks").insert(childRows);if(error)throw error;
+  }
+  if(!asDraft){
+   const {error:parentSubmitError}=await supabase.from("studio_releases").update({status:"pending",submitted_at:new Date().toISOString()}).eq("id",parentId);
+   if(parentSubmitError)throw parentSubmitError;
   }
   editingReleaseId=asDraft&&existingTrack?existingTrack.id:null;
   await loadReleases();showValidation("release-validation",[]);
