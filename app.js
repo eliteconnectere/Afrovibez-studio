@@ -121,6 +121,9 @@ function editRelease(id){
  $("#audio-title").textContent=r.audio_filename||(r.audio_path?"Previously uploaded audio will be kept":"No audio uploaded yet");
  $("#art-title").textContent=r.artwork_path?"Previously uploaded cover artwork will be kept":"Upload your own cover artwork · Required";
  $("#save-draft").textContent="Update draft";$("#submit-release").textContent="Update and submit for review →";
+ const deleteDraftButton=$("#delete-current-draft");
+ if(deleteDraftButton){deleteDraftButton.hidden=r.status!=="draft";deleteDraftButton.dataset.releaseId=r.release_id||"";}
+ $("#save-draft").textContent="Update draft";$("#submit-release").textContent="Update and submit for review →";
  showValidation("release-validation",[]);showPage("upload");
 }
 $("#all-releases-table").addEventListener("click",e=>{
@@ -253,7 +256,9 @@ async function deleteDraftRelease(releaseId,button){
   const results=await Promise.all(cleanup);
   const cleanupFailed=results.some(result=>result.error);
   $("#modal-backdrop").classList.remove("show");
+  const wasEditing=releases.some(track=>track.release_id===releaseId&&track.id===editingReleaseId);
   await loadReleases();
+  if(wasEditing){resetReleaseEditor();showPage("releases");}
   toast(cleanupFailed?"Draft deleted. Some unused media files need cleanup support.":"Draft and its uploaded media deleted.");
  }catch(error){
   button.disabled=false;button.textContent="Delete draft";
@@ -647,6 +652,30 @@ async function submitRelease(asDraft){
   toast(error.message||"Release could not be saved. Please correct the details and retry.");
  }finally{button.disabled=false;button.textContent=originalText;}
 }
+function resetReleaseEditor(){
+ editingReleaseId=null;
+ ["track-title","language","release-date","featured-artists","producers","songwriters","composers","label-name","isrc","upc","lyrics","description","audio-source-url"].forEach(id=>{const el=$("#"+id);if(el)el.value="";});
+ ["audio-file","art-file"].forEach(id=>{const el=$("#"+id);if(el)el.value="";});
+ $("#genre").value="";$("#explicit").value="";$("#release-type").value="Single";
+ $("#allow-downloads").checked=true;$("#allow-downloads").disabled=false;
+ $("#rights-check").checked=false;$("#metadata-check").checked=false;
+ $("#multi-track-list").innerHTML="";
+ $("#audio-title").textContent="Drop your audio files here · Required";
+ $("#art-title").textContent="Upload your own cover artwork · Required";
+ $("#save-draft").textContent="Save draft";$("#submit-release").textContent="Submit for review →";
+ const del=$("#delete-current-draft");if(del){del.hidden=true;del.dataset.releaseId="";}
+ showValidation("release-validation",[]);
+}
+$("#back-to-releases")?.addEventListener("click",()=>{editingReleaseId=null;showPage("releases");});
+$("#start-fresh-release")?.addEventListener("click",()=>{
+ if(editingReleaseId&&!window.confirm("Start a brand-new release? Your current unsaved form changes will be cleared. Any saved draft will remain in My Releases until you choose to delete it."))return;
+ resetReleaseEditor();showPage("upload");toast("New release form ready. Your existing drafts have not been deleted.");
+});
+$("#delete-current-draft")?.addEventListener("click",()=>{
+ const releaseId=$("#delete-current-draft").dataset.releaseId;
+ if(!releaseId)return;
+ void deleteDraftRelease(releaseId,$("#delete-current-draft"));
+});
 $("#submit-release").addEventListener("click",()=>submitRelease(false));$("#save-draft").addEventListener("click",()=>submitRelease(true));
 let createSupabaseClient = null;
 async function loadSupabaseLibrary(){
