@@ -239,3 +239,62 @@ input:focus,select:focus,textarea:focus{outline:2px solid #1769d2;border-color:#
 #page-upload .outline-button{background:#fff!important;color:#1259b2!important;border-color:#b9cbe0!important}
 #page-upload .primary-button{background:#1769d2!important;border-color:#1769d2!important;color:#fff!important}
 #page-upload .optional-tag{color:#d92736!important}
+
+
+/* Final viewport containment: Studio must never become wider than the device. */
+html,body{width:100%;max-width:100%;min-width:0;overflow-x:clip}
+*,*::before,*::after{box-sizing:border-box}
+.app-shell{width:100%;max-width:100%;min-width:0;overflow-x:clip}
+.main-area{min-width:0;width:auto;max-width:calc(100% - 252px)}
+.page,.page.active-page,.page-heading,.welcome-row,.content-grid,.upload-layout,
+.upload-main,.upload-side,.form-panel,.panel,.dashboard-columns,.dashboard-panel,
+.multi-track-list,.multi-track-card,.multi-track-fields,.field,.field-group,
+.toolbar,.search-box,.table-wrap,.table-container,.table-scroll{min-width:0;max-width:100%}
+.content-grid>*,.upload-layout>*,.dashboard-columns>*,.form-grid>*,.multi-track-fields>*{min-width:0;max-width:100%}
+img,video,audio,iframe,canvas,svg{max-width:100%}
+input,select,textarea,button{max-width:100%;min-width:0}
+input,select,textarea{box-sizing:border-box}
+textarea{overflow-wrap:anywhere;resize:vertical}
+h1,h2,h3,p,small,label,a,span,strong,td,th{overflow-wrap:anywhere}
+.table-wrap,.table-container,.table-scroll{width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+.table-wrap table,.table-container table,.table-scroll table{width:max-content;min-width:560px;max-width:none}
+.multi-track-card{overflow:hidden}
+.multi-track-fields{margin-left:0}
+.multi-track-fields input,.multi-track-fields select,.multi-track-fields textarea{width:100%;max-width:100%}
+.toolbar{flex-wrap:wrap}
+.toolbar>*{min-width:0;max-width:100%}
+.search-box{flex:1 1 220px}
+.search-box input{width:100%;min-width:0}
+.page-heading>* ,.welcome-row>*{min-width:0;max-width:100%}
+@media(max-width:760px){
+ html,body,.app-shell{width:100%;max-width:100%;overflow-x:clip}
+ .sidebar{width:min(280px,86vw);max-width:86vw}
+ .main-area{width:100%;max-width:100%;min-width:0;margin-left:0;padding-left:14px;padding-right:14px}
+ .topbar{width:100%;min-width:0;max-width:100%;gap:10px}
+ .top-actions{min-width:0;max-width:100%;gap:8px}
+ .breadcrumb{min-width:0;overflow-wrap:anywhere}
+ .page{width:100%;max-width:100%;min-width:0;padding-top:22px}
+ .page-heading,.welcome-row{align-items:flex-start;flex-wrap:wrap;gap:12px}
+ .page-heading>.primary-button,.welcome-row .primary-button{width:100%;white-space:normal}
+ .content-grid,.upload-layout,.dashboard-columns{width:100%;max-width:100%;grid-template-columns:minmax(0,1fr)!important}
+ .upload-side{width:100%;max-width:100%;grid-template-columns:minmax(0,1fr)!important}
+ .form-panel,.panel{width:100%;max-width:100%;padding:14px!important}
+ .form-grid,.multi-track-fields{width:100%;max-width:100%;grid-template-columns:minmax(0,1fr)!important}
+ .field.full{grid-column:auto}
+ .multi-track-card{width:100%;max-width:100%;padding:12px}
+ .multi-track-card-head{min-width:0;max-width:100%}
+ .multi-track-name{min-width:0;max-width:100%}
+ .multi-track-fields{margin:12px 0 0}
+ .stat-grid,.dashboard-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .artist-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .toolbar{width:100%;max-width:100%;flex-direction:column;align-items:stretch}
+ .toolbar select,.search-box{width:100%;max-width:100%;flex:1 1 auto}
+ .footer{flex-wrap:wrap;gap:8px}
+}
+@media(max-width:380px){
+ .main-area{padding-left:11px;padding-right:11px}
+ .stat-grid,.dashboard-stat-grid,.artist-grid{grid-template-columns:minmax(0,1fr)}
+ .topbar{gap:6px}
+ .top-actions{gap:5px}
+ h1{font-size:25px}
+}
