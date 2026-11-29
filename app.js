@@ -102,7 +102,7 @@ function renderAll(){
  $("#all-releases-table").innerHTML=rows.length?rows.map(r=>{
   const tracks=r.tracks||releases.filter(t=>t.release_id===r.id);
   const plays=tracks.reduce((n,t)=>n+(analyticsByTrack[t.id]?.streams||0),0);
-  const canEdit=r.release_type==="Single"&&tracks.length===1&&["draft","rejected"].includes(r.status);
+  const canEdit=r.release_type==="Single"&&tracks.length>=1&&["draft","rejected"].includes(r.status);
   return '<tr><td><div class="track-cell"><span class="cover">♫</span><span>'+escapeHtml(r.title||"Untitled release")+'<small>'+escapeHtml(r.release_type||"Single")+'</small></span></div></td><td>'+escapeHtml(r.release_type||"Single")+'</td><td>'+tracks.length+'</td><td>'+statusBadge(r.status,r.release_date)+'</td><td>'+ (r.created_at?new Date(r.created_at).toLocaleDateString():"—")+'</td><td>'+plays+'</td><td><button class="mini-button" data-detail-release="'+r.id+'">Details</button>'+(canEdit?'<button class="mini-button" data-edit="'+tracks[0].id+'">Edit</button>':"")+'</td></tr>';
  }).join(""):'<tr><td colspan="7" style="text-align:center;padding:30px">No releases yet. Create your first release to get started.</td></tr>';
 }
@@ -614,8 +614,11 @@ async function submitRelease(asDraft){
    childRows.push({artist_id:currentArtist.id,release_id:parentId,track_number:i+1,title:track.title||releaseTitle,primary_artist_name:track.primary_artist_name||currentArtist.stage_name,genre:track.genre||genre,release_type:type,language,duration_seconds:durationSeconds[i]||existingTrack?.duration_seconds||null,featured_artists:track.featured_artists||null,producers:track.producers||null,songwriters:track.songwriters||null,composers:track.composers||null,label_name:$("#label-name").value.trim()||null,release_date:releaseDate||null,explicit_content:track.explicit_content||null,isrc:track.isrc||null,upc:$("#upc").value.trim()||null,lyrics:track.lyrics||null,description:$("#description").value.trim()||null,audio_path:audioPath,artwork_path:artworkPath,audio_filename:file?.name||existingTrack?.audio_filename||null,allow_downloads:$("#allow-downloads").checked,rights_confirmed:!asDraft&&$("#rights-check").checked,metadata_confirmed:!asDraft&&$("#metadata-check").checked,rights_confirmed_at:!asDraft?new Date().toISOString():null,metadata_confirmed_at:!asDraft?new Date().toISOString():null,status:asDraft?"draft":"pending",submitted_at:asDraft?null:new Date().toISOString()});
   }
   if(existingTrack){
-   if(childRows.length!==1)throw new Error("Editing an existing Single must produce exactly one replacement track. No old track rows were changed.");
-   const row=childRows[0];const {error}=await supabase.from("studio_tracks").update(row).eq("id",existingTrack.id).eq("release_id",parentId).eq("artist_id",currentArtist.id);if(error)throw error;
+   if(childRows.length!==1)throw new Error("A Single replacement must contain exactly one track.");
+   const row=childRows[0];
+   const {data:replaced,error}=await supabase.rpc("artist_replace_draft_release_track",{p_track_id:existingTrack.id,p_track:row});
+   if(error)throw error;
+   if(replaced!==true)throw new Error("The saved release could not be reconciled. Existing track records were left unchanged.");
   }else{
    const {error}=await supabase.from("studio_tracks").insert(childRows);if(error)throw error;
   }
