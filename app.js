@@ -100,7 +100,7 @@ function renderAll(){
   return matches&&((r.title||"")+" "+trackText+" "+(r.studio_artists?.stage_name||"")).toLowerCase().includes(query);
  });
  $("#all-releases-table").innerHTML=rows.length?rows.map(r=>{
-  const tracks=r.tracks||releases.filter(t=>t.release_id===r.id);
+  const tracks=(r.tracks||releases.filter(t=>t.release_id===r.id)).filter(t=>t.status!=="deleted");
   const plays=tracks.reduce((n,t)=>n+(analyticsByTrack[t.id]?.streams||0),0);
   const canEdit=r.release_type==="Single"&&tracks.length>=1&&["draft","rejected"].includes(r.status);
   return '<tr><td><div class="track-cell"><span class="cover">♫</span><span>'+escapeHtml(r.title||"Untitled release")+'<small>'+escapeHtml(r.release_type||"Single")+'</small></span></div></td><td>'+escapeHtml(r.release_type||"Single")+'</td><td>'+tracks.length+'</td><td>'+statusBadge(r.status,r.release_date)+'</td><td>'+ (r.created_at?new Date(r.created_at).toLocaleDateString():"—")+'</td><td>'+plays+'</td><td><button class="mini-button" data-detail-release="'+r.id+'">Details</button>'+(canEdit?'<button class="mini-button" data-edit="'+tracks[0].id+'">Edit</button>':"")+'</td></tr>';
@@ -148,9 +148,12 @@ async function loadReleases(){
   supabase.from("studio_releases").select("*,studio_artists(stage_name),studio_tracks(id,title,primary_artist_name,track_number,duration_seconds,status,release_type,genre,audio_path,artwork_path,release_date,created_at)").eq("artist_id",currentArtist.id).neq("status","deleted").order("created_at",{ascending:false})
  ]);
  if(trackResult.error){toast(trackResult.error.message);return}
- releases=trackResult.data||[];
+ releases=(trackResult.data||[]).filter(track=>track.status!=="deleted");
  if(releaseResult.error){console.warn("Grouped release list unavailable",releaseResult.error);groupedReleases=[];}
- else groupedReleases=(releaseResult.data||[]).map(r=>({...r,tracks:(r.studio_tracks||[]).sort((a,b)=>(a.track_number||0)-(b.track_number||0)),track_count:(r.studio_tracks||[]).length}));
+ else groupedReleases=(releaseResult.data||[]).map(r=>{
+  const activeTracks=(r.studio_tracks||[]).filter(track=>track.status!=="deleted").sort((a,b)=>(a.track_number||0)-(b.track_number||0));
+  return {...r,tracks:activeTracks,track_count:activeTracks.length};
+ });
  renderAll();populateBoostTracks();await checkReviewNotifications();
 }
 
@@ -619,6 +622,9 @@ async function submitRelease(asDraft){
    const {data:replaced,error}=await supabase.rpc("artist_replace_draft_release_track",{p_track_id:existingTrack.id,p_track:row});
    if(error)throw error;
    if(replaced!==true)throw new Error("The saved release could not be reconciled. Existing track records were left unchanged.");
+   const {data:verifiedTracks,error:verifyError}=await supabase.from("studio_tracks").select("id,status").eq("release_id",parentId).neq("status","deleted");
+   if(verifyError)throw verifyError;
+   if((verifiedTracks||[]).length!==1)throw new Error("Database verification failed: this Single does not contain exactly one active saved track. No success was reported.");
   }else{
    const {error}=await supabase.from("studio_tracks").insert(childRows);if(error)throw error;
   }
