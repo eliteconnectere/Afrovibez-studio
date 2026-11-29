@@ -96,4 +96,6 @@ begin
 end;
 $$;
 
+grant select (primary_artist_name, duration_seconds) on public.studio_tracks to anon, authenticated;
+
 commit;
