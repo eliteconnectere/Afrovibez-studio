@@ -534,9 +534,19 @@ $("#release-type").addEventListener("change",()=>{
 });
 renderSelectedTrackTitles();
 $("#audio-file").addEventListener("change",()=>{
- const files=Array.from($("#audio-file").files||[]);
+ const input=$("#audio-file"),files=Array.from(input.files||[]),type=$("#release-type").value||"Single";
+ // Enforce the release type at the point of selection, not only at submission.
+ if(type==="Single"&&files.length>1){
+  input.value="";selectedTrackFiles=[];
+  $("#audio-title").textContent="Drop your audio file here · Required";
+  $("#audio-subtitle").textContent="A Single accepts exactly one audio file. The multiple-file selection was rejected.";
+  $("#multi-track-list").innerHTML="";
+  toast("Upload rejected: a Single can contain exactly one audio file. Select one file only.");
+  return;
+ }
  $("#audio-title").textContent=files.length?(files.length+" audio file"+(files.length===1?"":"s")+" selected"):"Drop your audio file here · Required";
- $("#audio-subtitle").textContent=files.length?"Review the track order and titles below.":"MP3, WAV, FLAC, AIFF, M4A, AAC or OGG";
+ $("#audio-subtitle").textContent=files.length?(type==="Single"?"Exactly one track selected.":"Review the track order and titles below."):"MP3, WAV, FLAC, AIFF, M4A, AAC or OGG";
+ selectedTrackFiles=files;
  renderSelectedTrackTitles();
 });
 async function getAudioDurationSeconds(file){
@@ -562,17 +572,19 @@ async function submitRelease(asDraft){
  const durationSeconds=await Promise.all(files.map(file=>getAudioDurationSeconds(file)));
  const effectiveFiles=files.length?files:(existingTrack?[null]:[]);
  const missing=[];
+ // Package cardinality is an invariant for drafts and submissions alike.
+ const releaseTrackCount=effectiveFiles.length;
+ if(type==="Single"&&releaseTrackCount!==1)missing.push("A Single must contain exactly one audio file.");
+ if(type==="EP"&&(releaseTrackCount<2||releaseTrackCount>6))missing.push("An EP must contain between 2 and 6 tracks.");
+ if(type==="Album"&&releaseTrackCount<7)missing.push("An Album must contain at least 7 tracks.");
+ if(type==="Mixtape"&&releaseTrackCount<2)missing.push("A Mixtape must contain at least 2 tracks.");
+ if(type==="Compilation"&&releaseTrackCount<2)missing.push("A Compilation must contain at least 2 tracks.");
+ if(type==="Compilation"&&new Set(trackMeta.map(t=>(t.primary_artist_name||currentArtist.stage_name||"").trim().toLowerCase()).filter(Boolean)).size<2)missing.push("A Compilation must include at least two different primary artists.");
+ if(trackMeta.length!==releaseTrackCount)missing.push("The track details do not match the selected audio files. Please reselect the files.");
  if(!asDraft){
   if(!currentArtist.stage_name||!currentArtist.artist_type||!currentArtist.country||!currentArtist.city||!currentArtist.bio||!currentArtist.avatar_path||!currentArtist.contact_email)missing.push("Complete all required artist profile details first.");
   if(!releaseTitle)missing.push("Release title");
   if(!genre)missing.push("Release genre");if(!type)missing.push("Release type");if(!language)missing.push("Language");if(!releaseDate)missing.push("Release date");
-  const releaseTrackCount=effectiveFiles.length;
-  if(type==="Single"&&releaseTrackCount!==1)missing.push("A Single must contain exactly one audio file.");
-  if(type==="EP"&&(releaseTrackCount<2||releaseTrackCount>6))missing.push("An EP must contain between 2 and 6 tracks.");
-  if(type==="Album"&&releaseTrackCount<7)missing.push("An Album must contain at least 7 tracks.");
-  if(type==="Mixtape"&&releaseTrackCount<2)missing.push("A Mixtape must contain at least 2 tracks.");
-  if(type==="Compilation"&&releaseTrackCount<2)missing.push("A Compilation must contain at least 2 tracks.");
-  if(type==="Compilation"&&new Set(trackMeta.map(t=>t.primary_artist_name.toLowerCase())).size<2)missing.push("A Compilation must include at least two different primary artists.");
   if(trackTitles.some(x=>!x))missing.push("Every track needs a title.");
   trackMeta.forEach((track,index)=>{if(!track.genre)missing.push("Genre for track "+(index+1));if(!track.explicit_content)missing.push("Explicit-content classification for track "+(index+1));if(!track.producers&&!track.songwriters&&!track.composers)missing.push("At least one producer, songwriter or composer credit for track "+(index+1));});
   if(!artwork&&!existingTrack?.artwork_path)missing.push("Cover artwork");
@@ -602,7 +614,8 @@ async function submitRelease(asDraft){
    childRows.push({artist_id:currentArtist.id,release_id:parentId,track_number:i+1,title:track.title||releaseTitle,primary_artist_name:track.primary_artist_name||currentArtist.stage_name,genre:track.genre||genre,release_type:type,language,duration_seconds:durationSeconds[i]||existingTrack?.duration_seconds||null,featured_artists:track.featured_artists||null,producers:track.producers||null,songwriters:track.songwriters||null,composers:track.composers||null,label_name:$("#label-name").value.trim()||null,release_date:releaseDate||null,explicit_content:track.explicit_content||null,isrc:track.isrc||null,upc:$("#upc").value.trim()||null,lyrics:track.lyrics||null,description:$("#description").value.trim()||null,audio_path:audioPath,artwork_path:artworkPath,audio_filename:file?.name||existingTrack?.audio_filename||null,allow_downloads:$("#allow-downloads").checked,rights_confirmed:!asDraft&&$("#rights-check").checked,metadata_confirmed:!asDraft&&$("#metadata-check").checked,rights_confirmed_at:!asDraft?new Date().toISOString():null,metadata_confirmed_at:!asDraft?new Date().toISOString():null,status:asDraft?"draft":"pending",submitted_at:asDraft?null:new Date().toISOString()});
   }
   if(existingTrack){
-   const row=childRows[0];const {error}=await supabase.from("studio_tracks").update(row).eq("id",existingTrack.id);if(error)throw error;
+   if(childRows.length!==1)throw new Error("Editing an existing Single must produce exactly one replacement track. No old track rows were changed.");
+   const row=childRows[0];const {error}=await supabase.from("studio_tracks").update(row).eq("id",existingTrack.id).eq("release_id",parentId).eq("artist_id",currentArtist.id);if(error)throw error;
   }else{
    const {error}=await supabase.from("studio_tracks").insert(childRows);if(error)throw error;
   }
