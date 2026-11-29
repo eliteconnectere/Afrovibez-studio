@@ -194,3 +194,48 @@ input:focus,select:focus,textarea:focus{outline:2px solid #1769d2;border-color:#
 .studio-pull-refresh{position:fixed;z-index:60;top:8px;left:50%;transform:translate(-50%,-150%);padding:9px 15px;border:1px solid #b9d5ff;border-radius:999px;background:#fff;color:#1259b2;box-shadow:0 5px 20px #10233f18;font-size:12px;font-weight:700;transition:transform .18s ease;pointer-events:none}
 .studio-pull-refresh.visible{transform:translate(-50%,0)}
 .studio-pull-refresh.refreshing{color:#d92736;border-color:#f0b6bc}
+
+
+/* Final Studio upload surface palette: white, blue and red only. */
+#page-upload .form-panel,#page-upload .panel{background:#fff!important;border-color:#dbe4ef!important;color:#10233f!important}
+#page-upload .form-section-title>span{background:#1769d2!important;color:#fff!important;border-radius:8px}
+#page-upload .form-section-title h2{color:#10233f!important}
+#page-upload .form-section-title p{color:#52647b!important}
+#page-upload .required-note{background:#eef5ff!important;border:1px solid #b9d5ff!important;color:#173f86!important}
+#page-upload .required-note strong{color:#124f9f!important}
+#page-upload .release-format-picker{background:#fff!important;border-color:#b9d5ff!important}
+#page-upload .dropzone{background:#f5f9ff!important;border:1px dashed #9bbce8!important;color:#10233f!important}
+#page-upload .dropzone strong{color:#10233f!important}
+#page-upload .dropzone small{color:#64748b!important}
+#page-upload .upload-cloud{background:#e8f1ff!important;color:#1769d2!important}
+#page-upload .browse-button{background:#1769d2!important;border:1px solid #1769d2!important;color:#fff!important}
+#page-upload .browse-button:hover{background:#0d55b5!important}
+#page-upload .browse-button.subtle{background:#fff!important;color:#1259b2!important;border-color:#b9cbe0!important}
+#page-upload .artwork-drop{background:#fff!important;border-color:#dbe4ef!important;color:#10233f!important}
+#page-upload .art-placeholder{background:#eef5ff!important;color:#1769d2!important}
+#page-upload .artwork-drop small{color:#64748b!important}
+#page-upload .field>span{color:#17385d!important}
+#page-upload .field>span b{color:#d92736!important}
+#page-upload .field input,#page-upload .field select,#page-upload .field textarea,#page-upload input,#page-upload select,#page-upload textarea{background:#fff!important;color:#10233f!important;border:1px solid #cbd8e7!important}
+#page-upload .field input::placeholder,#page-upload textarea::placeholder{color:#94a3b8!important}
+#page-upload .field input:focus,#page-upload .field select:focus,#page-upload .field textarea:focus{border-color:#1769d2!important;outline:2px solid #1769d222!important}
+#page-upload .check-row{color:#52647b!important}
+#page-upload .check-row input{accent-color:#1769d2!important}
+#page-upload .download-choice-panel{background:#eef5ff!important;border-color:#b9d5ff!important;color:#173f86!important}
+#page-upload .download-choice-panel p,#page-upload .download-choice-help{color:#52647b!important}
+#page-upload .checklist{background:#fff!important}
+#page-upload .checklist h3{color:#10233f!important}
+#page-upload .checklist li{color:#52647b!important}
+#page-upload .checklist li i{color:#1769d2!important}
+#page-upload .side-tip{background:#f4f8ff!important;border-color:#b9d5ff!important;color:#10233f!important}
+#page-upload .side-tip span{color:#d92736!important}
+#page-upload .side-tip p{color:#52647b!important}
+#page-upload .step-label{color:#64748b!important}
+#page-upload .step-label b{color:#1769d2!important}
+#page-upload .multi-track-heading,#page-upload .multi-track-card{background:#f5f9ff!important;border-color:#dbe4ef!important;color:#10233f!important}
+#page-upload .track-number{background:#1769d2!important;color:#fff!important}
+#page-upload .track-order-controls button{background:#fff!important;border-color:#b9cbe0!important;color:#1259b2!important}
+#page-upload .form-actions{border-color:#dbe4ef!important}
+#page-upload .outline-button{background:#fff!important;color:#1259b2!important;border-color:#b9cbe0!important}
+#page-upload .primary-button{background:#1769d2!important;border-color:#1769d2!important;color:#fff!important}
+#page-upload .optional-tag{color:#d92736!important}

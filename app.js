@@ -392,7 +392,16 @@ function setFile(input,title,subtitle){const files=Array.from(input.files||[]);i
 $("#browse-audio").addEventListener("click",()=>$("#audio-file").click());$("#browse-art").addEventListener("click",()=>$("#art-file").click());$("#browse-profile-photo").addEventListener("click",()=>$("#profile-photo").click());
 $("#profile-photo").addEventListener("change",()=>setFile($("#profile-photo"),$("#profile-photo-title"),$("#profile-photo-subtitle")));
 
-$("#audio-file").addEventListener("change",()=>{setFile($("#audio-file"),$("#audio-title"),$("#audio-subtitle"));const file=$("#audio-file").files?.[0];if(file&&$("#release-type").value==="Single"&&!$("#track-title").value.trim())$("#track-title").value=file.name.replace(/\.[^.]+$/,"").replace(/[_-]+/g," ").trim();});
+$("#audio-file").addEventListener("change",()=>{
+ const chosen=Array.from($("#audio-file").files||[]);
+ if($("#release-type").value==="Single"&&chosen.length>1){
+  $("#audio-file").value="";
+  $("#audio-title").textContent="Drop your audio file here · Required";
+  $("#audio-subtitle").textContent="A Single accepts exactly one audio file. Choose one track.";
+  toast("Only one audio file is allowed for a Single release.");
+  renderSelectedTrackTitles();return;
+ }
+ setFile($("#audio-file"),$("#audio-title"),$("#audio-subtitle"));const file=$("#audio-file").files?.[0];if(file&&$("#release-type").value==="Single"&&!$("#track-title").value.trim())$("#track-title").value=file.name.replace(/\.[^.]+$/,"").replace(/[_-]+/g," ").trim();});
 $("#import-audio-link").addEventListener("click",async()=>{
  const url=$("#audio-source-url").value.trim(),button=$("#import-audio-link");
  if(!url){toast("Paste a direct audio-file download URL first.");return;}
@@ -424,7 +433,7 @@ $("#import-audio-link").addEventListener("click",async()=>{
  }finally{button.disabled=false;button.textContent=original;}
 });
 $("#art-file").addEventListener("change",()=>setFile($("#art-file"),$("#art-title"),$("#art-subtitle")));
-["audio-drop","art-drop","profile-photo-drop"].forEach(id=>{const box=$("#"+id);if(!box)return;box.addEventListener("dragover",e=>{e.preventDefault();box.style.borderColor="#2563eb"});box.addEventListener("dragleave",()=>box.style.borderColor="");box.addEventListener("drop",e=>{e.preventDefault();box.style.borderColor="";const files=Array.from(e.dataTransfer.files||[]);if(!files.length)return;const input=$(id==="audio-drop"?"#audio-file":id==="art-drop"?"#art-file":"#profile-photo");const transfer=new DataTransfer();(id==="audio-drop"?files:files.slice(0,1)).forEach(file=>transfer.items.add(file));input.files=transfer.files;input.dispatchEvent(new Event("change"))})});
+["audio-drop","art-drop","profile-photo-drop"].forEach(id=>{const box=$("#"+id);if(!box)return;box.addEventListener("dragover",e=>{e.preventDefault();box.style.borderColor="#2563eb"});box.addEventListener("dragleave",()=>box.style.borderColor="");box.addEventListener("drop",e=>{e.preventDefault();box.style.borderColor="";const files=Array.from(e.dataTransfer.files||[]);if(!files.length)return;const input=$(id==="audio-drop"?"#audio-file":id==="art-drop"?"#art-file":"#profile-photo");if(id==="audio-drop"&&$("#release-type").value==="Single"&&files.length>1){toast("A Single release accepts exactly one audio file. Drop one song at a time.");return;}const transfer=new DataTransfer();(id==="audio-drop"?files:files.slice(0,1)).forEach(file=>transfer.items.add(file));input.files=transfer.files;input.dispatchEvent(new Event("change"))})});
 function addAuthUi(){const top=$(".top-actions");const button=document.createElement("button");button.className="outline-button";button.id="auth-action";button.textContent="Sign in";top.prepend(button);const style=document.createElement("style");style.textContent="#auth-panel{position:fixed;inset:0;background:#10182899;z-index:10000;display:none;align-items:center;justify-content:center;padding:20px}#auth-panel .auth-card{background:white;color:#172033;border-radius:18px;padding:28px;width:min(440px,100%);box-shadow:0 20px 70px #0003}#auth-panel input{width:100%;padding:12px;border:1px solid #d0d5dd;border-radius:9px;margin:7px 0 14px}#auth-panel button{margin:5px 8px 0 0}#auth-panel .auth-row{display:flex;gap:8px;flex-wrap:wrap}";document.head.append(style);const panel=document.createElement("div");panel.id="auth-panel";panel.innerHTML='<div class="auth-card"><h2 id="auth-heading">Artist sign in</h2><p id="auth-copy">Create an account to manage your music releases.</p><label>Email<input id="auth-email" type="email" autocomplete="email" required></label><label>Password<input id="auth-password" type="password" minlength="8" autocomplete="current-password" required></label><div class="auth-row"><button class="primary-button" id="auth-submit">Sign in</button><button class="outline-button" id="auth-toggle">Create account</button><button class="outline-button" id="auth-cancel">Cancel</button></div></div>';document.body.append(panel);$("#auth-action").addEventListener("click",()=>currentUser?signOut():showAuthDialog());$("#auth-cancel").addEventListener("click",()=>panel.style.display="none");$("#auth-toggle").addEventListener("click",()=>{const signup=$("#auth-submit").dataset.mode!=="signup";$("#auth-submit").dataset.mode=signup?"signup":"signin";$("#auth-submit").textContent=signup?"Create account":"Sign in";$("#auth-heading").textContent=signup?"Create your artist account":"Artist sign in";$("#auth-copy").textContent=signup?"Use your email and a password of at least 8 characters.":"Sign in to your AfroVibe Studio account."});$("#auth-submit").addEventListener("click",handleAuth)}
 function showAuthDialog(){if(!currentUser){$("#auth-panel").style.display="flex";$("#auth-submit").dataset.mode="signin";$("#auth-submit").textContent="Sign in"}}
 async function handleAuth(){if(!supabase){toast("Secure connection is unavailable. Please try again shortly.");return;}const email=$("#auth-email").value.trim();const password=$("#auth-password").value;if(!email||password.length<8){toast("Enter a valid email and a password of at least 8 characters.");return}const signup=$("#auth-submit").dataset.mode==="signup";$("#auth-submit").disabled=true;try{const result=signup?await supabase.auth.signUp({email,password,options:{data:{display_name:email.split("@")[0]},emailRedirectTo:"https://afrovibez-studio.vercel.app/"}}):await supabase.auth.signInWithPassword({email,password});if(result.error)throw result.error;if(signup&&!result.data.session){toast("Account created. Check your email to confirm it, then sign in.");$("#auth-panel").style.display="none"}else{$("#auth-panel").style.display="none";await loadAccount();toast(signup?"Artist account created.":"Welcome back.")}}catch(e){toast(e.message||"Authentication failed.")}finally{$("#auth-submit").disabled=false}}
@@ -478,8 +487,11 @@ let selectedTrackFiles=[];
 function renderSelectedTrackTitles(){
  const host=$("#multi-track-list");if(!host)return;
  const type=$("#release-type").value,files=Array.from($("#audio-file").files||[]);
+ const audioInput=$("#audio-file");
+ if(type==="Single"){audioInput.removeAttribute("multiple");host.innerHTML="";}
+ else{audioInput.setAttribute("multiple","");}
  selectedTrackFiles=files;
- if(type==="Single"){host.innerHTML="";return;}
+ if(type==="Single"){$("#audio-subtitle").textContent="MP3, WAV, FLAC, AIFF, M4A, AAC or OGG · Exactly one track";return;}
  const sharedGenre=$("#genre").value||"",sharedExplicit=$("#explicit").value||"";
  host.innerHTML=files.length?'<div class="multi-track-heading"><b>Tracklist & individual song details</b><small>All selected songs are uploaded together as one '+escapeHtml(type)+'. Use the ↑/↓ controls beside each song to set the final track order. All songs are submitted together. Each song keeps its own title, credits and ISRC.</small></div>'+files.map((file,index)=>{
   const base=escapeHtml(file.name.replace(/\.[^.]+$/,""));
@@ -509,7 +521,18 @@ $("#multi-track-list").addEventListener("click",event=>{
  if(button.dataset.trackMove==="up")next.before(card);else next.after(card);
  try{syncTrackOrderFromCards()}catch(error){toast("Your browser could not reorder these files. Reselect them in the desired order.");}
 });
-$("#release-type").addEventListener("change",renderSelectedTrackTitles);
+$("#release-type").addEventListener("change",()=>{
+ const input=$("#audio-file"),files=Array.from(input.files||[]);
+ if($("#release-type").value==="Single"&&files.length>1){
+  input.value="";selectedTrackFiles=[];
+  $("#audio-title").textContent="Drop your audio file here · Required";
+  $("#audio-subtitle").textContent="Single releases accept exactly one audio file. Choose one track.";
+  $("#multi-track-list").innerHTML="";
+  toast("A Single can contain only one song. Your previous multi-track selection was cleared; choose one audio file.");
+ }
+ renderSelectedTrackTitles();
+});
+renderSelectedTrackTitles();
 $("#audio-file").addEventListener("change",()=>{
  const files=Array.from($("#audio-file").files||[]);
  $("#audio-title").textContent=files.length?(files.length+" audio file"+(files.length===1?"":"s")+" selected"):"Drop your audio file here · Required";
